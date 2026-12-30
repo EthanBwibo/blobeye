@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { packReplay } from './ghost';
-import { BOARD_SIZE, DEFAULT_NAME, NAME_LENGTH, SEASON, STAGE_ID, addEntry, boardKey, cleanName, deviceBoard, parseBoard, placeOf, rowsToEntries, sharedBoard, type Entry } from './leaderboard';
+import { BOARD_SIZE, DEFAULT_NAME, NAME_LENGTH, SEASON, STAGE_ID, addEntry, boardKey, cleanName, deviceBoard, parseBoard, placeOf, rowsToEntries, sendsTimes, sharedBoard, type Entry } from './leaderboard';
 
 /** A replay of a run of `time` seconds, straight along the x axis. */
 const replayOf = (time: number): string => {
@@ -274,6 +274,26 @@ describe('sharedBoard', () => {
     }
   });
 
+  it('keeps a time on the device and sends nothing when it is not to send times, but still reads the shared board', async () => {
+    const table = fakeTable([{ name: 'Tommi', time_ms: 61000 }]);
+    const device = deviceBoard(null);
+    const board = sharedBoard(URL, KEY, device, table.send, STAGE_ID, false);
+    expect(await board.top()).toEqual([{ name: 'Tommi', time: 61 }]);
+    expect(board.scope).toBe('everyone');
+    expect(await board.add({ name: 'Ethan', time: 63.21, replay: replayOf(63.21) })).toEqual([{ name: 'Ethan', time: 63.21 }]);
+    expect(table.calls.some((c) => c.init.method === 'POST')).toBe(false);
+    expect(table.rows).toHaveLength(1);
+    expect(await device.top()).toEqual([{ name: 'Ethan', time: 63.21 }]);
+    expect(board.scope).toBe('this device');
+    expect(logged).not.toHaveBeenCalled();
+    expect(await board.top()).toEqual([{ name: 'Tommi', time: 61 }]);
+    expect(board.scope).toBe('everyone');
+    // Told to send, the same board does.
+    await sharedBoard(URL, KEY, deviceBoard(null), table.send, STAGE_ID, true).add({ name: 'Ethan', time: 63.21 });
+    expect(table.calls.filter((c) => c.init.method === 'POST')).toHaveLength(1);
+    expect(table.rows).toHaveLength(2);
+  });
+
   it('fetches the stage record: the fastest run that has a replay', async () => {
     const urls: string[] = [];
     const answer = (rows: unknown, ok = true) => async (url: string) => {
@@ -297,6 +317,15 @@ describe('sharedBoard', () => {
     await expect(sharedBoard(URL, KEY, deviceBoard(null), answer([], false)).record!()).rejects.toThrow('503');
     // The board on the device has no record to race.
     expect(deviceBoard(null).record).toBeUndefined();
+  });
+});
+
+describe('sendsTimes', () => {
+  it('sends times from the live site only', () => {
+    expect(sendsTimes('blobeye.vercel.app')).toBe(true);
+    for (const host of ['localhost', '127.0.0.1', '', 'blobeye-git-v2-ethanbwibo.vercel.app', 'blobeye-abc123.vercel.app', 'vercel.app', 'blobeye.vercel.app.example.com']) {
+      expect(sendsTimes(host)).toBe(false);
+    }
   });
 });
 
