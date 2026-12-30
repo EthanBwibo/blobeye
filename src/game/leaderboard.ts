@@ -160,8 +160,11 @@ type Send = (url: string, init?: RequestInit) => Promise<Pick<Response, 'ok' | '
  * Every time also goes on `device`, the board on this device, so it is never lost. Whenever the shared
  * board cannot be reached (or will not take the time), the device's own times are shown instead, and
  * `scope` says so.
+ *
+ * With `sends` false the board still reads the shared times, but a time goes on the device only and the
+ * device's times are shown after it, as if the shared board could not be reached (see `sendsTimes`).
  */
-export function sharedBoard(url: string, key: string, device: Board, send: Send = (to, init) => fetch(to, init), stage: string = STAGE_ID): Board {
+export function sharedBoard(url: string, key: string, device: Board, send: Send = (to, init) => fetch(to, init), stage: string = STAGE_ID, sends = true): Board {
   const table = `${url.replace(/\/+$/, '')}/rest/v1/rally_times`;
   const ours = `stage=eq.${encodeURIComponent(stage)}&season=eq.${SEASON}`;
   const headers = { apikey: key, Authorization: `Bearer ${key}` };
@@ -192,6 +195,10 @@ export function sharedBoard(url: string, key: string, device: Board, send: Send 
     async add(entry) {
       const kept = { name: cleanName(entry.name), time: entry.time };
       const own = await device.add(kept);
+      if (!sends) {
+        reached = false;
+        return own;
+      }
       try {
         const time_ms = Math.round(kept.time * 1000);
         if (!(time_ms >= SHARED_TIMES.least * 1000 && time_ms <= SHARED_TIMES.most * 1000)) throw new Error('Not a time the shared board takes');
@@ -234,9 +241,15 @@ export function sharedBoard(url: string, key: string, device: Board, send: Send 
 const FALLBACK_SUPABASE_URL = 'https://eyiycddbwzoduzscibwg.supabase.co';
 const FALLBACK_SUPABASE_KEY = 'sb_publishable_nWfrq9HCgmA0dbgFqmzBBQ_8JPTTUSI';
 
+/** Whether a page served from `hostname` sends times to the shared board. Only the live site does: dev and preview builds read it and keep their times on the device. */
+export function sendsTimes(hostname: string): boolean {
+  return hostname === 'blobeye.vercel.app';
+}
+
 /**
  * The board the game uses for a stage: the shared one, at the project named by `VITE_SUPABASE_URL` and
- * `VITE_SUPABASE_KEY` in `.env` (see `.env.example`) or else the live project above.
+ * `VITE_SUPABASE_KEY` in `.env` (see `.env.example`) or else the live project above. Only the live site
+ * sends times to it.
  */
 export function openBoard(stage: string = STAGE_ID): Board {
   let store: Store | null = null;
@@ -248,5 +261,5 @@ export function openBoard(stage: string = STAGE_ID): Board {
   const device = deviceBoard(store, stage);
   const url = import.meta.env.VITE_SUPABASE_URL || FALLBACK_SUPABASE_URL;
   const key = import.meta.env.VITE_SUPABASE_KEY || FALLBACK_SUPABASE_KEY;
-  return sharedBoard(url, key, device, undefined, stage);
+  return sharedBoard(url, key, device, undefined, stage, sendsTimes(location.hostname));
 }
