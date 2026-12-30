@@ -109,8 +109,19 @@ export interface World {
   releaseCar(): void;
   /** The most puffs of dust this world will draw. */
   mostDust: number;
+  /** What the last frame cost. Read it after `draw`: the counts start again with each frame. */
+  stats(): WorldStats;
   /** Let go of the graphics memory. The world cannot be drawn again. */
   dispose(): void;
+}
+
+export interface WorldStats {
+  /** Draw calls and triangles in the last frame. */
+  calls: number;
+  triangles: number;
+  /** The picture's size in pixels, as drawn: the screen's size times the pixel ratio. */
+  width: number;
+  height: number;
 }
 
 /**
@@ -1196,5 +1207,11 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     renderer.forceContextLoss();
   };
 
-  return { canvas, resize, applyTheme, setLight, draw, setReveal, adoptCar, releaseCar, mostDust, dispose };
+  const stats = (): WorldStats => {
+    const { calls, triangles } = renderer.info.render;
+    const gl = renderer.getContext();
+    return { calls, triangles, width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
+  };
+
+  return { canvas, resize, applyTheme, setLight, draw, setReveal, adoptCar, releaseCar, mostDust, stats, dispose };
 }

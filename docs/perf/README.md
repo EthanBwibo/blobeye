@@ -1,0 +1,78 @@
+# The stage's frame rate
+
+Two switches in the address measure the Safari stage, on any build:
+
+- `?perf` shows a line along the bottom of the game's screen: frames per second and the 95th percentile frame time over the last 120 frames, then the last frame's draw calls, triangles and size in pixels. It is written twice a second.
+- `?bench=<stage>&light=<dawn|midday|dusk|night>` goes straight into that stage at that light, with no drive off the sheet. The scripted driver (`src/game/autopilot.ts`) drives from the start to the finish. Only the run is timed, not the build or the count. At the finish the result is on `window.__bench` and on the console as one line starting `BENCH `. The stages are `naivasha`, `hells-gate` and `roysambu`. A run by the scripted driver goes on no board, is never sent, and leaves no ghost or best run on the device.
+
+`scripts/bench.mjs` runs `?bench` in Chrome on this machine and keeps the result here.
+
+## Run the benchmark
+
+```bash
+node scripts/bench.mjs                    # builds, then 3 runs each of naivasha at dusk and at night
+node scripts/bench.mjs --runs 5 --label after-grass
+node scripts/bench.mjs --no-build --size 683x384 --case naivasha:dusk --case roysambu:midday
+```
+
+It builds the site (unless `--no-build`), serves `dist` with `vite preview`, and opens a headless Chrome on a profile of its own with these flags: `--headless=new --use-angle=d3d11 --enable-gpu --ignore-gpu-blocklist --disable-gpu-vsync --disable-frame-rate-limit`. The page is `--size` (1366x768 if left out) at a pixel ratio of 1. The cases take turns, so warming up and drift favour neither. It prints a table and writes `docs/perf/<label>.json` (`baseline-v1` if left out), with every run in it. Give every run after the baseline a `--label` of its own, or it writes over `baseline-v1.json`.
+
+It stops with an error when:
+
+- Chrome draws in software (SwiftShader, llvmpipe and the like): that measures the CPU, not the graphics card.
+- A run sends a time, keeps a board, ghost or best run on the device, or throws.
+- The page is not the size asked for, or a run is not the stage and light asked for.
+- A run does not finish in 300 s.
+
+To compare a change, run it at least 5 times before and after, on the same machine, plugged in. A difference smaller than the spread between runs (below) is no difference.
+
+## Read ?perf on a phone
+
+1. Open the site with `?perf` at the end of the address, such as `https://<preview>.vercel.app/?perf`.
+2. Scroll to the Safari sheet and start the stage, as usual.
+3. Read the line along the bottom edge, between the wheel and the pedals.
+
+A phone holds the frame rate to its screen's, 60 or 120 a second, so the fps reads 60 or 120 when it keeps up. Watch the p95 instead. On a 60 Hz screen, a p95 over 16.7 ms means more than one frame in twenty came late. A phone draws the lighter stage (fewer pixels, half the bush), so its draw calls and triangles are not the laptop's.
+
+For a run that is the same every time, open `?bench=naivasha&light=dusk&perf`. The line shows during the run, and the end screen stays up after it. For the whole run's result, connect the phone to a computer and open `chrome://inspect` there: the phone's console has the `BENCH` line.
+
+## Baseline: v1, before any change to the look
+
+Laptop, plugged in: AMD Ryzen 5 5625U with its built-in Radeon graphics, Windows 11, Chrome 159. 5 runs of each case, taking turns, at 1366x768 and a pixel ratio of 1. Every run took the scripted driver 75.125 s on the stage's clock: 65.1 s of driving and 10 s of penalties for hitting a zebra and a giraffe. The frames' own time came to 65.1 s each run, so the timing covers the whole run. Kept in [`baseline-v1.json`](baseline-v1.json), at commit `8431e84`.
+
+| Naivasha | fps, median (range) | p95 ms, median (range) | p99 ms | draw calls | triangles |
+| --- | --- | --- | --- | --- | --- |
+| dusk | 191 (175 to 195) | 6.8 (6.4 to 7.8) | 8.1 | 395 | 141k |
+| night | 194 (185 to 197) | 6.3 (6.2 to 6.8) | 7.2 | 395 | 141k |
+
+WebGL reported `ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)`.
+
+The phone: a Samsung S23+ in Chrome, held sideways, `?bench=naivasha&light=dusk&perf` read off the overlay by eye at three points in one run. A tap on the stage picker during the count switched it to Hell's Gate (the picker is now hidden while measuring), so this is Hell's Gate at dusk:
+
+| Hell's Gate, S23+ | fps | p95 ms | draw calls | triangles | drawn at |
+| --- | --- | --- | --- | --- | --- |
+| 13 s, 37 s, 71 s | 60 | 16.8 | 384 to 402 | 114k to 118k | 707x326 |
+
+60 fps with a p95 of one 60 Hz refresh means the phone is held at the browser's cap: this shows it is never late, not how much room it has. It draws 707x326 on a 2340x1080 screen, about 9% of its pixels and with no edge smoothing, because every touch screen gets the lite drawing. That, not the frame rate, is why the phone looks jagged.
+
+## What limits it: the main thread, not the pixels
+
+These checks ran on the same build and machine, in runs that are not part of the baseline.
+
+- **Fewer pixels buy little.** At 683x384, a quarter of the pixels, dusk ran at 220 fps (212 to 226) with a p95 of 5.7 ms (5.6 to 6.4), over 5 runs. That is 15% more frames for 75% fewer pixels, so pixels cost under 1 ms of the 5.2 ms frame. Kept in [`baseline-v1-683x384.json`](baseline-v1-683x384.json). These runs came straight after the baseline, not in turns with it.
+- **The page's main thread never rests.** Chrome's own counters (`Performance.getMetrics`) had it busy 99.6% of 30 s of a dusk run: 77% in script, 6% working out styles, 4% in layout.
+- **The script is three.js going through the scene.** In a CPU profile of 10 s of that run, the game's own code is not near the top: its busiest function takes 1.2%. Most of the time is three.js work for each object and each draw: matrix updates (`updateMatrixWorld`, `multiplyMatrices`), the test of each object against the view, setting up each draw (`renderBufferDirect`, `bindVertexArray`, `uniformMatrix4fv`), and the browser's own work behind it. A frame has about 395 draw calls.
+- **The graphics card has a little room.** Windows put its 3D engine at about 80% busy in the bench's Chrome during a run.
+
+So on this laptop the frame rate follows the number of objects and draw calls, not pixels or triangles (141k). A change that adds objects costs frames about in proportion. A change that only shades pixels harder has room here. A phone may be bound the other way (a guess): measure it there too.
+
+## One stall in a fresh browser
+
+The first run after Chrome starts has one frame of 180 to 300 ms. On Naivasha at 1366x768 it came at 8.3 s on the stage's clock (236 m in), in all 8 such runs. At 683x384 it came at 4.3 s, and on Hell's Gate at 23.1 s. Later runs in the same Chrome have no such frame: their slowest is 12 to 35 ms. It is not the fonts (blocked, it stays) or the co-driver's voice (turned off, it stays). It is not Chrome's shader caches either: with both turned off, run 2 is still clean. A CPU profile over it shows 14 ms of garbage collection and no time in WebGL's shader calls. A guess: the graphics driver finishing a shader the first time something is drawn, once for each Chrome. A visitor's first run would have it too. The table above leaves the worst frame out. The JSON keeps each run's, and run 1's is this stall.
+
+## How this differs from a visitor's screen
+
+- Headless Chrome draws at a pixel ratio of 1. A laptop set to 125% or 150% draws more pixels: the stage goes up to 1.5.
+- Nothing holds the frame rate to the screen's here. In a normal window it is held to the screen's 60 a second, so 191 fps means a frame takes about a third of the 16.7 ms it has.
+- The page is built behind the stage but not drawn, as when it is played. The stage drives its own car, the same model as the drawing's, with no drive off the sheet.
+- The top ten reads the shared board once a run, as it does in play.

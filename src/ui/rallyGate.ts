@@ -1,5 +1,6 @@
 import type { EngineState } from '../engine/model';
 import type { Handoff } from '../scene/handoff';
+import type { RallyHost } from '../game/rally';
 
 export interface RallyGateHost {
   engine: EngineState;
@@ -11,6 +12,8 @@ export interface RallyGateHost {
   duckEngine(on: boolean): void;
   /** Take the car out of the drawing for the stage to drive, with the drawing's shot. Null where there is no drawing. */
   lendCar?(): Handoff | null;
+  /** Passed on to the game: told after each frame it draws (the `?perf` overlay). */
+  onFrame?: RallyHost['onFrame'];
 }
 
 export interface RallyGate {
@@ -63,6 +66,7 @@ export function initRallyGate(host: RallyGateHost): RallyGate {
         handoff: lent,
         toggleSound: () => document.getElementById('sound')?.click(),
         duckEngine: host.duckEngine,
+        onFrame: host.onFrame,
         onExit() {
           for (const el of behind) el.inert = false;
           document.body.classList.remove('rally-on');

@@ -31,7 +31,7 @@ import { canReset, creaturesAt, formatTime, locate, newTrial, resetToRoad, stepT
 import { STAGES, buildStageOf, moveRenamed, stageById, type StageDef } from './stages';
 import { STEERING_NAMES, buzz, buzzFor, createTouchPads, nextSteering, readSteering, tiltSteer, type Steering, type TouchPads } from './touch';
 import { createVoice } from './voice';
-import { UNIT, createWorld, type Puff, type World } from './world';
+import { UNIT, createWorld, type Puff, type World, type WorldStats } from './world';
 import { HIT } from './hazards';
 import { bearingInModel, blendOrbit, farShown, introCar, introDone, orbitOf, revealReach, swung, viewOf, type Orbit } from './intro';
 import type { Handoff } from '../scene/handoff';
@@ -50,6 +50,14 @@ export interface RallyHost {
   onExit(): void;
   /** Turn the engine down a little while the co-driver speaks. */
   duckEngine?(on: boolean): void;
+  /** For measuring (see `bench.ts`): the stage to start on, instead of the last one picked. */
+  stageId?: string;
+  /** For measuring: the time of day for every run, instead of one at random. */
+  light?: Light;
+  /** For measuring: drives the car instead of the player. A run it drives is kept nowhere: not on a board, nor as the best run or the ghost. */
+  driver?(stage: Stage, trial: Trial): DriveInput;
+  /** Told after each frame is drawn: the milliseconds since the last one, what the frame cost, and the run as it stands. */
+  onFrame?(ms: number, stats: WorldStats, trial: Readonly<Trial>): void;
 }
 
 export interface Rally {
@@ -178,7 +186,7 @@ interface Tilt {
 export function startRally(host: RallyHost): Rally {
   moveRenamedStages();
   const touch = touchScreen();
-  let current = build(stageById(read(KEYS.stage)), touch);
+  let current = build(stageById(host.stageId ?? read(KEYS.stage)), touch);
   let { stage, world, notes } = current;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let trial: Trial = newTrial(stage);
@@ -416,8 +424,8 @@ export function startRally(host: RallyHost): Rally {
     shownCalls = '';
     gearNow = 1;
     voice.hush();
-    // Each run gets its own time of day.
-    light = pickLight(Math.random());
+    // Each run gets its own time of day, unless one is set for measuring.
+    light = host.light ?? pickLight(Math.random());
     root.dataset.light = light;
     world.setLight(light);
     askedForLights = false;
@@ -472,9 +480,9 @@ export function startRally(host: RallyHost): Rally {
   };
   labelStage();
 
-  /** Change stage. Only between runs: before the clock starts, or after the finish. */
+  /** Change stage. Only between runs: before the clock starts, or after the finish. Never while measuring: a tap on a phone would change what is timed. */
   const pickStage = (def: StageDef): void => {
-    if (trial.phase === 'running') return;
+    if (trial.phase === 'running' || host.stageId) return;
     write(KEYS.stage, def.id);
     if (def.id === current.def.id) return;
     let next: Built;
@@ -725,6 +733,11 @@ export function startRally(host: RallyHost): Rally {
   const down = (...codes: string[]) => codes.some((c) => held.has(c));
   const throttleHeld = (): boolean => down('ArrowUp', 'KeyW') || (pads?.read().throttle ?? false);
   const readInput = (dt: number): DriveInput => {
+    if (host.driver) {
+      const input = countdown(waited).held ? { throttle: 0, brake: 0, steer: 0 } : host.driver(stage, trial);
+      steer = input.steer;
+      return input;
+    }
     const keys = (down('ArrowRight', 'KeyD') ? 1 : 0) - (down('ArrowLeft', 'KeyA') ? 1 : 0);
     const touched = pads?.read();
     if (steering === 'tilt' && touched && keys === 0 && tiltNow.heard) {
@@ -1043,7 +1056,7 @@ export function startRally(host: RallyHost): Rally {
     setText(callSmall, small);
     callSmall.hidden = small === '';
     // The stages can be changed between runs: before the clock starts, and after the finish.
-    stagesEl.hidden = trial.phase === 'running';
+    stagesEl.hidden = trial.phase === 'running' || host.stageId !== undefined;
     resetEl.hidden = !canReset(trial);
 
     // The end screen: the medal, a line for the result, the times to beat, and the fan project note.
@@ -1066,7 +1079,8 @@ export function startRally(host: RallyHost): Rally {
   let revs = host.engine.rpm;
   const frame = (now: number): void => {
     if (!running) return;
-    const dt = Math.min(0.05, (now - previous) / 1000);
+    const ms = now - previous;
+    const dt = Math.min(0.05, ms / 1000);
     previous = now;
     // Held upright, the phone shows only the request to turn it, and the run waits.
     if (waitingForTurn()) {
@@ -1105,7 +1119,7 @@ export function startRally(host: RallyHost): Rally {
       raiseDust(STEP);
       feel(now / 1000);
       if (was === 'running') record(recorder, trial.time, { ...trial.car, height: trial.height });
-      if (was === 'running' && trial.phase === 'finished') {
+      if (was === 'running' && trial.phase === 'finished' && !host.driver) {
         // The medal times are set now, from the season's pace as it stood before this run went on the board.
         medalTimes = paceTargets(seasonTimes, current.def.targets);
         showTargets();
@@ -1137,6 +1151,7 @@ export function startRally(host: RallyHost): Rally {
     host.engine.throttle = trial.phase === 'running' && throttleHeld();
     draw();
     showReadouts();
+    host.onFrame?.(ms, world.stats(), trial);
     requestAnimationFrame(frame);
   };
 
