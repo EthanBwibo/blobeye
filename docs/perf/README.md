@@ -105,9 +105,13 @@ The stage is already drawn a material at a time: the grass, the tufts, the rocks
 
 The triangles are 141k a frame: the tufts 24k, the car's paint 16k and its tyres 14k. As above, the time goes on objects and draws, not on them.
 
-## One stall in a fresh browser
+## One stall in a fresh browser, and its cause
 
-The first run after Chrome starts has one frame of 180 to 300 ms. On Naivasha at 1366x768 it came at 8.3 s on the stage's clock (236 m in), in all 8 such runs. At 683x384 it came at 4.3 s, and on Hell's Gate at 23.1 s. Later runs in the same Chrome have no such frame: their slowest is 12 to 35 ms. It is not the fonts (blocked, it stays) or the co-driver's voice (turned off, it stays). It is not Chrome's shader caches either: with both turned off, run 2 is still clean. A CPU profile over it shows 14 ms of garbage collection and no time in WebGL's shader calls. A guess: the graphics driver finishing a shader the first time something is drawn, once for each Chrome. A visitor's first run would have it too. The table above leaves the worst frame out. The JSON keeps each run's, and run 1's is this stall.
+The first run after Chrome starts had one frame of 180 to 300 ms. On Naivasha at 1366x768 it came at 8.3 s on the stage's clock (236 m in), in all 8 such runs. At 683x384 it came at 4.3 s, and on Hell's Gate at 23.1 s. Later runs in the same Chrome had no such frame. It was not the fonts, the co-driver's voice, garbage collection or Chrome's shader caches on disk.
+
+It was Chrome painting the pace notes. Chrome's own painter (Skia's Graphite, on Dawn and Direct3D 11 here) builds a pipeline for each way of painting the first time a page needs it. It does this in the graphics process, and the stage's WebGL waits behind it. A trace over the stall (the `gpu.dawn` category) shows one pipeline built then, taking 220 to 340 ms in Direct3D's shader compiler: `AnalyticRRectRenderStep + RadialGradient4`, the soft dark glow behind a call, painted off whole pixels. The calls are centred by moving them back half their width, so the glow lands halfway between pixels whenever that width is odd. On Naivasha that first happens when the first call with a call after it comes up, at 8.16 s ("Rocks · keep left" after an amber corner). Hiding the call after it took the stall away, and so did drawing it larger. Turning off its fading or its shadows did not.
+
+So `warmCalls` (`src/game/rally.ts`) paints the stage's fullest call before the run, alone and with a call after it, each on whole pixels and between them, under the stage where it is not seen. It takes them away when the run starts. Chrome builds the pipelines while the 3-2-1 counts, and the warm calls cannot be seen: a capture where the calls go is the same with them there and hidden. In 8 fresh Chromes after this, no frame after the start took over 40 ms: Naivasha at 1366x768 three times and at 683x384 twice, Hell's Gate twice and Roysambu once. Before it, every first run stalled. A whole Naivasha run now builds three more small pipelines (21 ms, 32 ms and one at once), and none of them holds a frame up.
 
 ## How this differs from a visitor's screen
 
