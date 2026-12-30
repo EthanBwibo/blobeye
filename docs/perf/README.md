@@ -59,6 +59,19 @@ The phone: a Samsung S23+ in Chrome, held sideways, `?bench=naivasha&light=dusk&
 
 60 fps with a p95 of one 60 Hz refresh means the phone is held at the browser's cap: this shows it is never late, not how much room it has. It draws 707x326 on a 2340x1080 screen, about 9% of its pixels and with no edge smoothing, because every touch screen got the lite drawing. That, not the frame rate, is why the phone looked jagged. Since the quality levels it starts on standard, as a laptop does.
 
+## Quality levels: standard draws what v1 drew
+
+The quality levels (`src/game/quality.ts`) keep the laptop's drawing as standard, so the baseline above still stands for it. Checked with `node scripts/bench.mjs --runs 5 --against v2 --quality standard --label quality-standard`: this build and v2's, 5 runs of each case, taking turns, on the same laptop and Chrome as the baseline, at commit `fc296cb`. Kept in [`quality-standard.json`](quality-standard.json).
+
+| Naivasha | build | fps, median (range) | p95 ms, median (range) | p99 ms | draw calls |
+| --- | --- | --- | --- | --- | --- |
+| dusk | quality levels | 209 (206 to 246) | 6.1 (5.7 to 6.2) | 7.2 | 395 |
+| dusk | v2 | 214 (169 to 247) | 5.8 (5.4 to 8.1) | 6.9 | 395 |
+| night | quality levels | 217 (168 to 242) | 5.8 (5.7 to 8.4) | 7.1 | 395 |
+| night | v2 | 213 (208 to 240) | 5.8 (5.8 to 7.0) | 7.1 | 395 |
+
+No measurable difference: the gaps are 2 to 3%, and runs of the same build differ by up to 30%. Both ran faster than the baseline did on the same laptop (about 210 fps against 191): the machine, not the code, which is why a change is timed in turns with the build before it (`--against`) and not against an old table. The draw calls and triangles are the same.
+
 ## What limits it: the main thread, not the pixels
 
 These checks ran on the same build and machine, in runs that are not part of the baseline.
