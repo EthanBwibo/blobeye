@@ -83,6 +83,28 @@ These checks ran on the same build and machine, in runs that are not part of the
 
 So on this laptop the frame rate follows the number of objects and draw calls, not pixels or triangles (141k). A change that adds objects costs frames about in proportion. A change that only shades pixels harder has room here. A phone may be bound the other way (a guess): measure it there too.
 
+## What the draw calls are
+
+`node scripts/census.mjs` runs a bench on the development server. Every 4 s of the run it has the world draw its view again, with each draw counted by what was drawn: whose it is, its material and its kind of object (`census` in `src/game/world.ts`, development only). On Naivasha at dusk, 1366x768, 16 samples over the run: 394 draws a frame (381 to 431).
+
+| whose | draws | triangles |
+| --- | --- | --- |
+| the car | 349 | 74k |
+| the stage | 35 | 64k |
+| the animals | 7 | 0.7k |
+| the sky and the hills | 4 | 1.9k |
+
+The car is 89% of them. Each of its 345 parts is an object of its own, drawn on its own:
+
+- **Lines: 104 draws**, all in one material: 61 loops, 28 open lines and 15 sets of edges.
+- **The wheels: about 160 draws**, 41 for each. Each of the ten spokes is drawn twice, its gold faces and its darker sides. Then there are five nuts, a cap, a rim, a tyre, two discs and seven rings of line. Gold and its darker side alone are 98 draws.
+- **The rest of the body**: dark 42 (frames, wells, openings), chrome 36, the paint 23, glass 8, metal 7, the flat shades 5, the projector, tail and glow 6, and one each for the outline, the shadow, the intake's mesh and the two plates.
+- **The lenses** are see-through and seen from both sides, so three draws each twice, its back and then its front: 4 draws for each 2.
+
+The stage is already drawn a material at a time: the grass, the tufts, the rocks, the markers and the reflectors are each one draw. What is left are the banks (6 objects, 4 of them in view), the gates (ink, gold, rail, post and paper, about 20 objects in 7 draws) and the trees' trunks and canopies. Its see-through ground is drawn twice like the lenses: the ruts (4 draws for 2) and the puddle (2 for 1).
+
+The triangles are 141k a frame: the tufts 24k, the car's paint 16k and its tyres 14k. As above, the time goes on objects and draws, not on them.
+
 ## One stall in a fresh browser
 
 The first run after Chrome starts has one frame of 180 to 300 ms. On Naivasha at 1366x768 it came at 8.3 s on the stage's clock (236 m in), in all 8 such runs. At 683x384 it came at 4.3 s, and on Hell's Gate at 23.1 s. Later runs in the same Chrome have no such frame: their slowest is 12 to 35 ms. It is not the fonts (blocked, it stays) or the co-driver's voice (turned off, it stays). It is not Chrome's shader caches either: with both turned off, run 2 is still clean. A CPU profile over it shows 14 ms of garbage collection and no time in WebGL's shader calls. A guess: the graphics driver finishing a shader the first time something is drawn, once for each Chrome. A visitor's first run would have it too. The table above leaves the worst frame out. The JSON keeps each run's, and run 1's is this stall.

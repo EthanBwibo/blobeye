@@ -112,6 +112,8 @@ export interface World {
   setScale(scale: number): void;
   /** What the last frame cost. Read it after `draw`: the counts start again with each frame. */
   stats(): WorldStats;
+  /** For finding out what the draw calls are: the last view drawn again, its draws counted by what was drawn. Development only. */
+  census(): CensusRow[];
   /** Let go of the graphics memory. The world cannot be drawn again. */
   dispose(): void;
 }
@@ -126,6 +128,16 @@ export interface WorldStats {
   /** The level it is drawn at, and the share of that level's full size. */
   quality: QualityLevel;
   scale: number;
+}
+
+/** A kind of thing drawn: whose it is, its material and its kind of object. */
+export interface CensusRow {
+  what: string;
+  /** Draw calls it took, and triangles. */
+  calls: number;
+  triangles: number;
+  /** How many objects of this kind are shown, in view or not: more than were drawn means some were culled. */
+  shown: number;
 }
 
 /**
@@ -1222,5 +1234,40 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     return { calls, triangles, width: gl.drawingBufferWidth, height: gl.drawingBufferHeight, quality, scale };
   };
 
-  return { canvas, resize, applyTheme, setLight, draw, setReveal, adoptCar, releaseCar, mostDust, setScale, stats, dispose };
+  for (const [name, material] of Object.entries({ ...mat, ...inside })) material.name ||= name;
+  const census = (): CensusRow[] => {
+    const owner = (object: THREE.Object3D): string => {
+      for (let at: THREE.Object3D | null = object; at; at = at.parent) {
+        if (at === cockpit) return 'cockpit';
+        if (at === car.group) return 'car';
+        if (at === ghost.group) return 'ghost';
+        if (at === surround) return 'surround';
+        if (Object.values(flocks).some((flock) => flock.includes(at as THREE.Group))) return 'animal';
+      }
+      return 'stage';
+    };
+    const key = (object: THREE.Object3D, material: THREE.Material) => `${owner(object)} · ${material.name || material.type} · ${object.type}`;
+    const rows = new Map<string, CensusRow>();
+    const row = (what: string): CensusRow => rows.get(what) ?? rows.set(what, { what, calls: 0, triangles: 0, shown: 0 }).get(what)!;
+    scene.traverseVisible((object) => {
+      const { material } = object as THREE.Mesh;
+      if (material) for (const one of Array.isArray(material) ? material : [material]) row(key(object, one)).shown++;
+    });
+    const drawOne = renderer.renderBufferDirect;
+    renderer.renderBufferDirect = (...args) => {
+      const before = renderer.info.render.triangles;
+      drawOne.apply(renderer, args);
+      const counted = row(key(args[4], args[3]));
+      counted.calls++;
+      counted.triangles += renderer.info.render.triangles - before;
+    };
+    try {
+      renderer.render(scene, camera);
+    } finally {
+      renderer.renderBufferDirect = drawOne;
+    }
+    return [...rows.values()].sort((a, b) => b.calls - a.calls || b.shown - a.shown);
+  };
+
+  return { canvas, resize, applyTheme, setLight, draw, setReveal, adoptCar, releaseCar, mostDust, setScale, stats, census, dispose };
 }

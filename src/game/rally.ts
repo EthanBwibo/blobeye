@@ -205,6 +205,8 @@ export function startRally(host: RallyHost): Rally {
   world.setScale(scaling.scale);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let trial: Trial = newTrial(stage);
+  // In development only: what the frame's draw calls are, for `scripts/census.mjs`.
+  if (import.meta.env.DEV) Object.assign(window, { __census: () => world.census() });
 
   // --- The page: the drawing and a few readouts
   const root = document.createElement('div');

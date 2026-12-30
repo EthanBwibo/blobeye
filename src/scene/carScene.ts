@@ -417,6 +417,7 @@ export function createCar(): Car {
     front: new THREE.MeshBasicMaterial({ map: plates.front.texture }),
     rear: new THREE.MeshBasicMaterial({ map: plates.rear.texture }),
   };
+  for (const [name, material] of Object.entries({ ...mat, ...plateMat })) material.name = name;
 
   const car = new THREE.Group();
   const bonnetHinge = new THREE.Group();
