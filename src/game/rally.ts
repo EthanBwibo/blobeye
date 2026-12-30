@@ -480,9 +480,9 @@ export function startRally(host: RallyHost): Rally {
   };
   labelStage();
 
-  /** Change stage. Only between runs: before the clock starts, or after the finish. */
+  /** Change stage. Only between runs: before the clock starts, or after the finish. Never while measuring: a tap on a phone would change what is timed. */
   const pickStage = (def: StageDef): void => {
-    if (trial.phase === 'running') return;
+    if (trial.phase === 'running' || host.stageId) return;
     write(KEYS.stage, def.id);
     if (def.id === current.def.id) return;
     let next: Built;
@@ -1056,7 +1056,7 @@ export function startRally(host: RallyHost): Rally {
     setText(callSmall, small);
     callSmall.hidden = small === '';
     // The stages can be changed between runs: before the clock starts, and after the finish.
-    stagesEl.hidden = trial.phase === 'running';
+    stagesEl.hidden = trial.phase === 'running' || host.stageId !== undefined;
     resetEl.hidden = !canReset(trial);
 
     // The end screen: the medal, a line for the result, the times to beat, and the fan project note.
