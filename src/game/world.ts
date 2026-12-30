@@ -505,8 +505,12 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   /** A flat colour, lit by the headlights where they fall. The sky and the hills are too far away for them. */
   const flat = (options: THREE.MeshBasicMaterialParameters = {}) => litByLamps(new THREE.MeshBasicMaterial(options));
   const far = (options: THREE.MeshBasicMaterialParameters = {}) => new THREE.MeshBasicMaterial(options);
-  /** Painted on the ground: drawn first, in order, and never in the way of anything standing on it. */
-  const ground = (options: THREE.MeshBasicMaterialParameters = {}) => flat({ depthWrite: false, side: THREE.DoubleSide, ...options });
+  /**
+   * Painted on the ground: drawn first, in order, and never in the way of anything standing on it. In one
+   * pass: three draws a see-through, two-sided material twice, its far side and then its near one, and the
+   * far side of the ground is never in view.
+   */
+  const ground = (options: THREE.MeshBasicMaterialParameters = {}) => flat({ depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, ...options });
   const mat = {
     sky: skyMaterial(),
     farHills: dithered(far({ fog: false, depthWrite: false, side: THREE.DoubleSide })),
