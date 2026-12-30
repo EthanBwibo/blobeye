@@ -47,7 +47,13 @@ Laptop, plugged in: AMD Ryzen 5 5625U with its built-in Radeon graphics, Windows
 
 WebGL reported `ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)`.
 
-The phone (an S23+) has not been measured.
+The phone: a Samsung S23+ in Chrome, held sideways, `?bench=naivasha&light=dusk&perf` read off the overlay by eye at three points in one run. A tap on the stage picker during the count switched it to Hell's Gate (the picker is now hidden while measuring), so this is Hell's Gate at dusk:
+
+| Hell's Gate, S23+ | fps | p95 ms | draw calls | triangles | drawn at |
+| --- | --- | --- | --- | --- | --- |
+| 13 s, 37 s, 71 s | 60 | 16.8 | 384 to 402 | 114k to 118k | 707x326 |
+
+60 fps with a p95 of one 60 Hz refresh means the phone is held at the browser's cap: this shows it is never late, not how much room it has. It draws 707x326 on a 2340x1080 screen, about 9% of its pixels and with no edge smoothing, because every touch screen gets the lite drawing. That, not the frame rate, is why the phone looks jagged.
 
 ## What limits it: the main thread, not the pixels
 
