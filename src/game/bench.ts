@@ -2,15 +2,18 @@
  * `?bench=<stage>&light=<light>`: a stage at a time of day, driven by the scripted driver from the start to
  * the finish, with every frame timed. Only the run is timed: not the building, nor the count before it.
  * At the finish the result goes on `window.__bench`, and on the console as one line starting `BENCH `, for
- * `scripts/bench.mjs`. Nothing is kept or sent: a run by the scripted driver goes on no board and leaves
+ * `scripts/bench.mjs`; with `?perf`, it is also held on the overlay, for a phone. It is drawn at the level
+ * `?quality` names, or else the device's own, and always at that level's full size: the setting cannot be
+ * changed during it. Nothing is kept or sent: a run by the scripted driver goes on no board and leaves
  * no ghost (see `driver` in `RallyHost`). How to run it and read it: `docs/perf/README.md`.
  */
 import type { EngineState } from '../engine/model';
 import { autopilot } from './autopilot';
-import { logFrame, newFrameLog, summarize, type PerfFlags } from './perf';
-import { startRally } from './rally';
+import { benchLine, logFrame, newFrameLog, summarize, type PerfFlags } from './perf';
+import type { QualityLevel } from './quality';
+import type { PerfOverlay } from '../ui/perfOverlay';
+import { chosenLevel, startRally } from './rally';
 import { stageById } from './stages';
-import type { WorldStats } from './world';
 
 /** Room for every frame of a two-minute run at 2000 frames a second. */
 const MOST_FRAMES = 1 << 18;
@@ -27,7 +30,7 @@ function graphicsCard(): string {
 
 const round = (n: number, places = 2): number => Number(n.toFixed(places));
 
-export function runBench(bench: NonNullable<PerfFlags['bench']>, engine: EngineState, overlay?: (ms: number, stats: WorldStats) => void): void {
+export function runBench(bench: NonNullable<PerfFlags['bench']>, engine: EngineState, overlay?: PerfOverlay, quality?: QualityLevel): void {
   const stage = stageById(bench.stage).id;
   const log = newFrameLog(MOST_FRAMES);
   const cost = { calls: 0, triangles: 0, mostCalls: 0, mostTriangles: 0 };
@@ -38,11 +41,13 @@ export function runBench(bench: NonNullable<PerfFlags['bench']>, engine: EngineS
     engine,
     stageId: stage,
     light: bench.light,
+    quality: quality ?? chosenLevel(),
+    fixedScale: true,
     driver: autopilot,
     toggleSound: () => undefined,
     onExit: () => undefined,
     onFrame(ms, stats, trial) {
-      overlay?.(ms, stats);
+      overlay?.frame(ms, stats);
       if (trial.phase === 'running') {
         if (ms > slowest.ms) Object.assign(slowest, { ms, at: trial.time });
         logFrame(log, ms);
@@ -76,11 +81,14 @@ export function runBench(bench: NonNullable<PerfFlags['bench']>, engine: EngineS
         mostTriangles: cost.mostTriangles,
         width: stats.width,
         height: stats.height,
+        quality: stats.quality,
+        scale: stats.scale,
         viewport: `${innerWidth}x${innerHeight}`,
         pixelRatio: devicePixelRatio,
         renderer: graphicsCard(),
         userAgent: navigator.userAgent,
       };
+      overlay?.hold(benchLine(run, result.calls, stats));
       Object.assign(window, { __bench: result });
       console.log('BENCH ' + JSON.stringify(result));
     },

@@ -2,8 +2,9 @@
 
 Two switches in the address measure the Safari stage, on any build:
 
-- `?perf` shows a line along the bottom of the game's screen: frames per second and the 95th percentile frame time over the last 120 frames, then the last frame's draw calls, triangles and size in pixels. It is written twice a second.
-- `?bench=<stage>&light=<dawn|midday|dusk|night>` goes straight into that stage at that light, with no drive off the sheet. The scripted driver (`src/game/autopilot.ts`) drives from the start to the finish. Only the run is timed, not the build or the count. At the finish the result is on `window.__bench` and on the console as one line starting `BENCH `. The stages are `naivasha`, `hells-gate` and `roysambu`. A run by the scripted driver goes on no board, is never sent, and leaves no ghost or best run on the device.
+- `?perf` shows a line along the bottom of the game's screen: frames per second and the 95th percentile frame time over the last 120 frames, then the last frame's draw calls, triangles and size in pixels, the quality level and the share of that level's size it is drawn at (the automatic resolution, `src/game/quality.ts`). It is written twice a second.
+- `?bench=<stage>&light=<dawn|midday|dusk|night>` goes straight into that stage at that light, with no drive off the sheet. The scripted driver (`src/game/autopilot.ts`) drives from the start to the finish. Only the run is timed, not the build or the count. At the finish the result is on `window.__bench` and on the console as one line starting `BENCH `, and with `?perf` the overlay holds it: fps, p50, p95, p99 and worst frame, the mean draw calls, and the size and level drawn at. The stages are `naivasha`, `hells-gate` and `roysambu`. A run by the scripted driver goes on no board, is never sent, and leaves no ghost or best run on the device. It is drawn at the device's own quality level, always at that level's full size: the automatic resolution is off, and the setting cannot be changed during it.
+- `?quality=<lite|standard|high>` draws at that level, whatever the setting on the device. With `?bench` it says which level is timed.
 
 `scripts/bench.mjs` runs `?bench` in Chrome on this machine and keeps the result here.
 
@@ -34,7 +35,7 @@ To compare a change, run it at least 5 times before and after, on the same machi
 
 A phone holds the frame rate to its screen's, 60 or 120 a second, so the fps reads 60 or 120 when it keeps up. Watch the p95 instead. On a 60 Hz screen, a p95 over 16.7 ms means more than one frame in twenty came late. A phone draws the lighter stage (fewer pixels, half the bush), so its draw calls and triangles are not the laptop's.
 
-For a run that is the same every time, open `?bench=naivasha&light=dusk&perf`. The line shows during the run, and the end screen stays up after it. For the whole run's result, connect the phone to a computer and open `chrome://inspect` there: the phone's console has the `BENCH` line.
+For a run that is the same every time, open `?bench=naivasha&light=dusk&perf`. The line shows during the run, and at the finish it changes to the whole run's result, starting `Run:`, which stays up with the end screen. Add `&quality=high` (or `lite`, `standard`) to time another level. The console's `BENCH` line, through `chrome://inspect` on a computer, has the rest.
 
 ## Baseline: v1, before any change to the look
 
@@ -53,7 +54,7 @@ The phone: a Samsung S23+ in Chrome, held sideways, `?bench=naivasha&light=dusk&
 | --- | --- | --- | --- | --- | --- |
 | 13 s, 37 s, 71 s | 60 | 16.8 | 384 to 402 | 114k to 118k | 707x326 |
 
-60 fps with a p95 of one 60 Hz refresh means the phone is held at the browser's cap: this shows it is never late, not how much room it has. It draws 707x326 on a 2340x1080 screen, about 9% of its pixels and with no edge smoothing, because every touch screen gets the lite drawing. That, not the frame rate, is why the phone looks jagged.
+60 fps with a p95 of one 60 Hz refresh means the phone is held at the browser's cap: this shows it is never late, not how much room it has. It draws 707x326 on a 2340x1080 screen, about 9% of its pixels and with no edge smoothing, because every touch screen got the lite drawing. That, not the frame rate, is why the phone looked jagged. Since the quality levels it starts on standard, as a laptop does.
 
 ## What limits it: the main thread, not the pixels
 

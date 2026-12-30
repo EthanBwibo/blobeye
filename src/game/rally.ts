@@ -31,6 +31,7 @@ import { canReset, creaturesAt, formatTime, locate, newTrial, resetToRoad, stepT
 import { STAGES, buildStageOf, moveRenamed, stageById, type StageDef } from './stages';
 import { STEERING_NAMES, buzz, buzzFor, createTouchPads, nextSteering, readSteering, tiltSteer, type Steering, type TouchPads } from './touch';
 import { createVoice } from './voice';
+import { QUALITY, QUALITY_NAMES, levelFor, newScaling, nextQuality, readQuality, stepScaling, type QualityChoice, type QualityLevel, type Scaling } from './quality';
 import { UNIT, createWorld, type Puff, type World, type WorldStats } from './world';
 import { HIT } from './hazards';
 import { bearingInModel, blendOrbit, farShown, introCar, introDone, orbitOf, revealReach, swung, viewOf, type Orbit } from './intro';
@@ -54,6 +55,10 @@ export interface RallyHost {
   stageId?: string;
   /** For measuring: the time of day for every run, instead of one at random. */
   light?: Light;
+  /** For measuring: draw at this level, whatever the setting says. */
+  quality?: QualityLevel;
+  /** For measuring: draw every frame at the level's full size, with no automatic resolution, so runs compare. */
+  fixedScale?: boolean;
   /** For measuring: drives the car instead of the player. A run it drives is kept nowhere: not on a board, nor as the best run or the ghost. */
   driver?(stage: Stage, trial: Trial): DriveInput;
   /** Told after each frame is drawn: the milliseconds since the last one, what the frame cost, and the run as it stands. */
@@ -82,6 +87,8 @@ const KEYS = {
   /** On a touch screen, how to steer: 'wheel', 'tilt' or 'pads'; and whether the handbrake lever is shown ('on' or 'off'). */
   steering: 'blobeye.rally.steering',
   handbrake: 'blobeye.rally.handbrake',
+  /** How finely the stage is drawn: 'auto', 'high', 'standard' or 'lite' (see `quality.ts`). */
+  quality: 'blobeye.rally.quality',
   /** Whether the phone steered by tilting, from before there was a choice of three: read only if `steering` is not set. */
   tilt: 'blobeye.rally.tilt',
   voice: 'blobeye.rally.codriver',
@@ -108,7 +115,7 @@ type GhostMode = 'off' | 'best' | 'record';
 const GHOST_MODES: readonly GhostMode[] = ['off', 'best', 'record'];
 const readGhostMode = (stored: string | null): GhostMode => (stored === 'off' || stored === 'record' ? stored : 'best');
 
-/** A phone or a tablet: a touch screen and no mouse. It gets the touch pads, and a lighter drawing. */
+/** A phone or a tablet: a touch screen and no mouse. It gets the touch pads. */
 const touchScreen = (): boolean => matchMedia('(hover: none) and (pointer: coarse)').matches;
 
 const read = (key: string): string | null => {
@@ -126,9 +133,13 @@ const write = (key: string, value: string): void => {
   }
 };
 
+/** The level the setting on this device comes to. */
+export const chosenLevel = (): QualityLevel =>
+  levelFor(readQuality(read(KEYS.quality)), { memory: (navigator as { deviceMemory?: number }).deviceMemory, cores: navigator.hardwareConcurrency });
+
 interface Built {
   def: StageDef;
-  lite: boolean;
+  level: QualityLevel;
   stage: Stage;
   world: World;
   notes: Note[];
@@ -137,13 +148,15 @@ interface Built {
 // One stage and its drawing are built at a time and kept, so driving it again starts at once.
 let built: Built | null = null;
 let failed = false;
-function build(def: StageDef, lite: boolean): Built {
-  if (built && built.def.id === def.id && built.lite === lite) return built;
+/** The automatic resolution, kept with the drawing between visits. It starts again at full size on a new level. */
+let scaling: Scaling = newScaling();
+function build(def: StageDef, level: QualityLevel): Built {
+  if (built && built.def.id === def.id && built.level === level) return built;
   // Only one drawing at a time: a phone cannot hold several.
   built?.world.dispose();
   built = null;
   const stage = buildStageOf(def);
-  built = { def, lite, stage, world: createWorld(stage, { bush: def.bush, lite }), notes: paceNotes(stage) };
+  built = { def, level, stage, world: createWorld(stage, { bush: def.bush, quality: level }), notes: paceNotes(stage) };
   return built;
 }
 
@@ -151,12 +164,12 @@ function build(def: StageDef, lite: boolean): Built {
  * Build the stage ahead of time, when the page is idle, so the cut from the drawing into the game is
  * instant. Safe to call more than once. If it cannot be built, `startRally` will say so.
  */
-export function warmRally(): void {
+export function warmRally(quality?: QualityLevel): void {
   moveRenamedStages();
   if (built || failed) return;
   const run = (): void => {
     try {
-      build(stageById(read(KEYS.stage)), touchScreen());
+      build(stageById(read(KEYS.stage)), quality ?? chosenLevel());
     } catch {
       failed = true;
     }
@@ -186,8 +199,10 @@ interface Tilt {
 export function startRally(host: RallyHost): Rally {
   moveRenamedStages();
   const touch = touchScreen();
-  let current = build(stageById(host.stageId ?? read(KEYS.stage)), touch);
+  let current = build(stageById(host.stageId ?? read(KEYS.stage)), host.quality ?? chosenLevel());
   let { stage, world, notes } = current;
+  if (host.fixedScale) scaling = newScaling();
+  world.setScale(scaling.scale);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let trial: Trial = newTrial(stage);
 
@@ -226,6 +241,7 @@ export function startRally(host: RallyHost): Rally {
         <button type="button" class="tool" data-tool="lights" aria-pressed="false">Lights off</button>
         <button type="button" class="tool touch-only" data-tool="steering">Steering · Wheel</button>
         <button type="button" class="tool touch-only" data-tool="handbrake" aria-pressed="false">Handbrake off</button>
+        <button type="button" class="tool" data-tool="quality">Quality · Auto</button>
         <button type="button" class="tool touch-only" data-tool="sound">Sound</button>
         <button type="button" class="tool touch-only" data-tool="again">Again</button>
         <button type="button" class="tool touch-only" data-tool="leave">Leave</button>
@@ -480,17 +496,14 @@ export function startRally(host: RallyHost): Rally {
   };
   labelStage();
 
-  /** Change stage. Only between runs: before the clock starts, or after the finish. Never while measuring: a tap on a phone would change what is timed. */
-  const pickStage = (def: StageDef): void => {
-    if (trial.phase === 'running' || host.stageId) return;
-    write(KEYS.stage, def.id);
-    if (def.id === current.def.id) return;
+  /** Draw a stage built afresh, at its level, in place of the one on the screen. False if it could not be built. */
+  const rebuild = (def: StageDef, level: QualityLevel): boolean => {
     let next: Built;
     try {
-      next = build(def, touch);
+      next = build(def, level);
     } catch (err) {
       console.warn('The stage could not be built:', err);
-      return;
+      return false;
     }
     world.canvas.remove();
     current = next;
@@ -498,8 +511,17 @@ export function startRally(host: RallyHost): Rally {
     // The drawing's car goes with the player to the new stage.
     if (host.handoff) world.adoptCar(host.handoff.car);
     root.prepend(world.canvas);
+    world.setScale(scaling.scale);
     resize();
     drawMap();
+    return true;
+  };
+
+  /** Change stage. Only between runs: before the clock starts, or after the finish. Never while measuring: a tap on a phone would change what is timed. */
+  const pickStage = (def: StageDef): void => {
+    if (trial.phase === 'running' || host.stageId) return;
+    write(KEYS.stage, def.id);
+    if (def.id === current.def.id || !rebuild(def, current.level)) return;
     board.dispose();
     seasonTimes = [];
     medalTimes = { targets: current.def.targets, benchmark: null };
@@ -541,6 +563,8 @@ export function startRally(host: RallyHost): Rally {
     tool('steering').title = 'How to steer: a wheel, tilting the phone, or two arrow pads.';
     tool('handbrake').setAttribute('aria-pressed', String(handbrakeShown));
     tool('handbrake').textContent = handbrakeShown ? 'Handbrake on' : 'Handbrake off';
+    qualityEl.textContent = `Quality · ${QUALITY_NAMES[host.quality ?? qualityChoice]}`;
+    qualityEl.title = host.quality ? 'How finely the stage is drawn: fixed while it is measured.' : 'How finely the stage is drawn. Auto picks for this device. Changes between runs.';
     cameraEl.textContent = `Camera · ${CAMERA_NAMES[cameraMode]}`;
   };
   /** The road's height under a place, following the road from the start: the replay keeps no heights of its own. */
@@ -618,6 +642,20 @@ export function startRally(host: RallyHost): Rally {
   /** How the phone steers, and whether the handbrake lever is out. Both are kept on the device. */
   let steering: Steering = readSteering(read(KEYS.steering), read(KEYS.tilt));
   let handbrakeShown = read(KEYS.handbrake) === 'on';
+  /** How finely the stage is drawn, kept on the device. A new level builds the stage again, so only between runs, as with the stages. */
+  const qualityEl = tool('quality');
+  let qualityChoice: QualityChoice = readQuality(read(KEYS.quality));
+  const cycleQuality = (): void => {
+    if (trial.phase === 'running' || host.quality) return;
+    qualityChoice = nextQuality(qualityChoice);
+    write(KEYS.quality, qualityChoice);
+    const level = chosenLevel();
+    if (level !== current.level) {
+      scaling = newScaling();
+      if (rebuild(current.def, level)) restart();
+    }
+    showTools();
+  };
   /** Whether the phone's tilt is being listened to: on Safari, only once a tap has asked for it. */
   let listening = false;
   const listen = (on: boolean): void => {
@@ -686,6 +724,7 @@ export function startRally(host: RallyHost): Rally {
     else if (name === 'lights') toggleLights();
     else if (name === 'steering') cycleSteering();
     else if (name === 'handbrake') toggleHandbrake();
+    else if (name === 'quality') cycleQuality();
     else if (name === 'sound') host.toggleSound();
     else if (name === 'again') {
       restart();
@@ -796,9 +835,9 @@ export function startRally(host: RallyHost): Rally {
     const { forward, sideways } = carSpeeds(trial.car);
     const pace = Math.hypot(forward, sideways);
     // More dust the faster the car goes, and much more when it is sliding. None in the air; in the ford it is spray.
-    // A phone's drawing keeps less dust, so it throws up less, and the trail is as long.
+    // A lighter drawing keeps less dust, so it throws up less, and the trail is as long.
     const wet = trial.wet ? 1 : 0;
-    const share = current.lite ? 0.45 : 1;
+    const share = QUALITY[current.level].dustRate;
     owed += (pace > 2 && !trial.airborne ? (pace * 1.1 + Math.abs(sideways) * 6) * (wet ? 2.5 : 1) * share : 0) * dt;
     const cos = Math.cos(trial.car.heading);
     const sin = Math.sin(trial.car.heading);
@@ -1057,6 +1096,8 @@ export function startRally(host: RallyHost): Rally {
     callSmall.hidden = small === '';
     // The stages can be changed between runs: before the clock starts, and after the finish.
     stagesEl.hidden = trial.phase === 'running' || host.stageId !== undefined;
+    const qualityFixed = trial.phase === 'running' || host.quality !== undefined;
+    if (qualityEl.disabled !== qualityFixed) qualityEl.disabled = qualityFixed;
     resetEl.hidden = !canReset(trial);
 
     // The end screen: the medal, a line for the result, the times to beat, and the fan project note.
@@ -1149,6 +1190,12 @@ export function startRally(host: RallyHost): Rally {
     revs += (engineRpm(carSpeeds(trial.car).forward) - revs) * (1 - Math.exp(-dt * 12));
     host.engine.rpm = revs;
     host.engine.throttle = trial.phase === 'running' && throttleHeld();
+    // Fewer pixels while frames come late, and back up once they stop. Not while measuring.
+    if (!host.fixedScale) {
+      const next = stepScaling(scaling, ms);
+      if (next.scale !== scaling.scale) world.setScale(next.scale);
+      scaling = next;
+    }
     draw();
     showReadouts();
     host.onFrame?.(ms, world.stats(), trial);
