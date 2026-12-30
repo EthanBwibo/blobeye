@@ -126,6 +126,7 @@ docs/FACTS.md           what is confirmed, illustrative, unverified
 docs/ROADMAP.md         milestones and issues
 scripts/issues.json     the same roadmap as data
 scripts/github-setup.mjs  creates labels, milestones and issues on GitHub
+scripts/bench.mjs         times a stage in headless Chrome on this machine's graphics card (docs/perf/README.md)
 ```
 
 ### How a frame works
