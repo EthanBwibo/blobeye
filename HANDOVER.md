@@ -101,7 +101,9 @@ src/scene/handoff.ts      the drawing's car as handed to the stage, with the dra
 src/game/intro.ts         the way in as one shot: the car rolling up to the line, the grid dissolving, the camera swinging round (pure, tested)
 src/game/handling.ts      how the car drives on gravel (pure, tested)
 src/game/autopilot.ts     the scripted driver the medal times were set against; the tests and the benchmark drive with it (pure)
-src/game/perf.ts          frame times kept and summed up: frames per second and the slow frames (pure, tested)
+src/game/perf.ts          frame times kept and summed up, and the ?perf and ?bench switches (pure, tested)
+src/game/bench.ts         ?bench: a stage driven by the scripted driver and timed, the result on window.__bench (see docs/perf/README.md)
+src/ui/perfOverlay.ts     ?perf: the frame rate and a frame's cost along the bottom of the game's screen
 src/game/stage.ts         the road, the clock, and a run along it with everything that can happen to the car (pure, tested)
 src/game/stages.ts        the three stages as data: route, width, hazards, bush and medal times (pure, tested)
 src/game/ghost.ts         the best run recorded every tenth of a second, played back, and stored (pure, tested)

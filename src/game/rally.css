@@ -67,6 +67,9 @@
 #rally .name .refused{color:var(--gold); font-size:12px; letter-spacing:.08em; text-transform:uppercase}
 #rally .name .refused:empty{display:none}
 #rally .keys{left:20px; bottom:20px; flex-direction:row; gap:18px; color:var(--ink-soft)}
+/* ?perf: the frame rate along the bottom edge (src/ui/perfOverlay.ts) */
+#rally .perf{position:absolute; left:50%; bottom:2px; transform:translateX(-50%); z-index:6; padding:1px 8px; background:var(--ink); color:var(--paper);
+  font-family:var(--f-mono); font-size:11px; letter-spacing:.04em; white-space:nowrap; font-variant-numeric:tabular-nums; pointer-events:none}
 #rally .way{position:absolute; left:0; top:0; height:5px; background:var(--gold); width:0}
 #rally .call{left:50%; top:22%; transform:translateX(-50%); align-items:center; text-align:center; padding:14px 22px; gap:6px}
 #rally .call b{font-size:56px}

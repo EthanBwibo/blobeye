@@ -2,6 +2,7 @@ import './styles.css';
 import { ExhaustSynth } from './audio/exhaust';
 import { createEngineState, stepEngine } from './engine/model';
 import { DRIVETRAIN } from './car/drivetrain';
+import { parsePerfFlags } from './game/perf';
 import { DRIVE_OFF_SHEET, xrayAmount } from './scene/camera';
 import { createEngineScene, type EngineScene } from './scene/engineScene';
 import { bindControls } from './ui/controls';
@@ -9,10 +10,14 @@ import { initIntro } from './ui/intro';
 import { initRallyGate } from './ui/rallyGate';
 import { clearFraction, initNotes, trackDockHeight } from './ui/layout';
 import { updateReadouts } from './ui/readouts';
+import { createPerfOverlay } from './ui/perfOverlay';
 import { initScroll } from './ui/scroll';
 import { offsetFrom, sheetAt, visibleSheets } from './ui/sheets';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Measuring the stage: `?perf` shows its frame rate, `?bench` drives it and times it (docs/perf/README.md).
+const perf = parsePerfFlags(location.search);
+const perfOverlay = perf.overlay ? createPerfOverlay() : undefined;
 const state = createEngineState();
 const synth = new ExhaustSynth(state);
 
@@ -83,12 +88,22 @@ const rally = initRallyGate({
   },
   duckEngine: (on) => synth.duck(on),
   lendCar: () => scene?.lendCar() ?? null,
+  onFrame: perfOverlay,
   onExit() {
     playing = false;
     scene?.park();
     scroll.unlock();
   },
 });
+
+// The benchmark goes straight into the stage, as the way in would, but without the drive off the sheet.
+if (perf.bench) {
+  const bench = perf.bench;
+  playing = true;
+  scroll.lock();
+  document.body.classList.add('rally-on');
+  void import('./game/bench').then(({ runBench }) => runBench(bench, state, perfOverlay));
+}
 
 /** Scroll position measured in sheets of the story: 0 at the first sheet. */
 function currentSheet(): number {

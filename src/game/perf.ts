@@ -1,7 +1,10 @@
 /**
- * Measuring the stage's frame rate: a log of frame times and what it comes to. Pure, and tested in
- * `perf.test.ts`. The overlay is `src/ui/perfOverlay.ts`, the benchmark `bench.ts`.
+ * Measuring the stage's frame rate: a log of frame times and what it comes to, and the switches in the
+ * address that turn the measuring on. Pure, and tested in `perf.test.ts`. The overlay is
+ * `src/ui/perfOverlay.ts`, the benchmark `bench.ts`.
  */
+import { LIGHTS, type Light } from './light';
+import type { WorldStats } from './world';
 
 /** The last frames' times, in milliseconds, kept in a ring of fixed size: the oldest goes as a new one comes. */
 export interface FrameLog {
@@ -48,4 +51,29 @@ export function summarize(log: FrameLog): FrameSummary {
     p99: at(0.99),
     worst: at(1),
   };
+}
+
+/** One line for the overlay: the frame rate and the slow frames over the log, and what the last frame cost. */
+export function perfLine(summary: FrameSummary, last: WorldStats): string {
+  const k = Math.round(last.triangles / 1000);
+  return `${Math.round(summary.fps)} fps · p95 ${summary.p95.toFixed(1)} ms · ${last.calls} calls · ${k}k tris · ${last.width}×${last.height}`;
+}
+
+export interface PerfFlags {
+  /** `?perf`: the frame rate and what a frame costs, on the game's screen. */
+  overlay: boolean;
+  /**
+   * `?bench=<stage>&light=<light>`: straight into that stage at that time of day, driven by the scripted
+   * driver and timed. The light is dusk if it is not one of `LIGHTS`. A stage that does not exist is
+   * Naivasha, as everywhere else; the result says which was driven.
+   */
+  bench: { stage: string; light: Light } | null;
+}
+
+/** The measuring switches in the address's query string, such as `location.search`. */
+export function parsePerfFlags(search: string): PerfFlags {
+  const params = new URLSearchParams(search);
+  const stage = params.get('bench');
+  const light = LIGHTS.find((each) => each === params.get('light')) ?? 'dusk';
+  return { overlay: params.has('perf'), bench: stage === null ? null : { stage, light } };
 }
