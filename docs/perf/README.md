@@ -14,15 +14,18 @@ Two switches in the address measure the Safari stage, on any build:
 node scripts/bench.mjs                    # builds, then 3 runs each of naivasha at dusk and at night
 node scripts/bench.mjs --runs 5 --label after-grass
 node scripts/bench.mjs --no-build --size 683x384 --case naivasha:dusk --case roysambu:midday
+node scripts/bench.mjs --runs 5 --against v2 --label draw-calls  # this build and v2's, in turns
+node scripts/bench.mjs --runs 5 --fresh --label stall              # a new Chrome for every run
+node scripts/bench.mjs --quality lite --label lite                 # ?quality=lite
 ```
 
-It builds the site (unless `--no-build`), serves `dist` with `vite preview`, and opens a headless Chrome on a profile of its own with these flags: `--headless=new --use-angle=d3d11 --enable-gpu --ignore-gpu-blocklist --disable-gpu-vsync --disable-frame-rate-limit`. The page is `--size` (1366x768 if left out) at a pixel ratio of 1. The cases take turns, so warming up and drift favour neither. It prints a table and writes `docs/perf/<label>.json` (`baseline-v1` if left out), with every run in it. Give every run after the baseline a `--label` of its own, or it writes over `baseline-v1.json`.
+It builds the site (unless `--no-build`), serves `dist` with `vite preview`, and opens a headless Chrome on a profile of its own with these flags: `--headless=new --use-angle=d3d11 --enable-gpu --ignore-gpu-blocklist --disable-gpu-vsync --disable-frame-rate-limit`. The page is `--size` (1366x768 if left out) at a pixel ratio of 1. The cases take turns, so warming up and drift favour neither. `--against <git ref>` checks that commit out in a worktree of its own (borrowing this checkout's `node_modules` through a link), builds it, serves it beside this build and takes turns between the two, swapping which goes first each run. `--fresh` opens a new Chrome on a new profile for every run, so every run is a browser's first (see the stall, below). It prints a table and writes `docs/perf/<label>.json` (`baseline-v1` if left out), with every run in it. Give every run after the baseline a `--label` of its own, or it writes over `baseline-v1.json`.
 
 It stops with an error when:
 
 - Chrome draws in software (SwiftShader, llvmpipe and the like): that measures the CPU, not the graphics card.
 - A run sends a time, keeps a board, ghost or best run on the device, or throws.
-- The page is not the size asked for, or a run is not the stage and light asked for.
+- The page is not the size asked for, or a run is not the stage, light or quality asked for, or was drawn at less than its level's full size.
 - A run does not finish in 300 s.
 
 To compare a change, run it at least 5 times before and after, on the same machine, plugged in. A difference smaller than the spread between runs (below) is no difference.
