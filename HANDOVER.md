@@ -100,6 +100,7 @@ src/ui/rallyGate.ts       the way in to the Safari stages: fetches the game on t
 src/scene/handoff.ts      the drawing's car as handed to the stage, with the drawing's camera (types only)
 src/game/intro.ts         the way in as one shot: the car rolling up to the line, the grid dissolving, the camera swinging round (pure, tested)
 src/game/handling.ts      how the car drives on gravel (pure, tested)
+src/game/autopilot.ts     the scripted driver the medal times were set against; the tests and the benchmark drive with it (pure)
 src/game/stage.ts         the road, the clock, and a run along it with everything that can happen to the car (pure, tested)
 src/game/stages.ts        the three stages as data: route, width, hazards, bush and medal times (pure, tested)
 src/game/ghost.ts         the best run recorded every tenth of a second, played back, and stored (pure, tested)

@@ -1,27 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { HANDLING, type DriveInput } from './handling';
+import { autopilot } from './autopilot';
 import { CAR_RADIUS, HAZARDS } from './hazards';
 import { SHARED_TIMES, STAGE_ID } from './leaderboard';
 import { HAIRPIN_CALL, corners, paceNotes, rockFields } from './notes';
 import { caption, signSvg } from './paceIcons';
 import { growScenery } from './scenery';
 import { MEDALS, medalFor } from './splits';
-import { newTrial, poseAt, stepTrial, type Stage, type Trial } from './stage';
+import { newTrial, poseAt, stepTrial, type Stage } from './stage';
 import { DEFAULT_STAGE, RENAMED, STAGES, buildStageOf, moveRenamed, stageById } from './stages';
 
 const DT = 1 / 120;
-
-/** The same plain driver as in game.test.ts: aim up the road, and slow down for what is coming. */
-function autopilot(stage: Stage, trial: Trial): DriveInput {
-  const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-  const { car, progress } = trial;
-  const speed = Math.hypot(car.vx, car.vy);
-  const aim = poseAt(stage, progress + 10 + speed * 0.45);
-  const error = turn(Math.atan2(aim.y - car.y, aim.x - car.x) - car.heading);
-  const bend = Math.abs(turn(poseAt(stage, progress + 15 + speed * 1.3).heading - poseAt(stage, progress + 5).heading));
-  const safe = HANDLING.topSpeed / (1 + bend * 1.5);
-  return { throttle: speed < safe ? 1 : 0, brake: speed > safe + 4 ? 1 : 0, steer: Math.max(-1, Math.min(1, error * 3)) };
-}
 
 /** The stage with its animals taken off: the scripted driver cannot steer round them, and a tidy driver does. */
 const noAnimals = (stage: Stage): Stage => ({ ...stage, hazards: { ...stage.hazards, zebra: { ...stage.hazards.zebra, count: 0 }, animals: [] } });

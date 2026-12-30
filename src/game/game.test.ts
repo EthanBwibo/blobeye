@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { autopilot } from './autopilot';
 import { HANDLING, SURFACES, carSpeeds, engineRpm, stepCar, type CarState, type DriveInput } from './handling';
-import { buildStage, formatTime, isNewBest, locate, newTrial, poseAt, stepTrial, type Stage, type Trial } from './stage';
+import { buildStage, formatTime, isNewBest, locate, newTrial, poseAt, stepTrial, type Stage } from './stage';
 import { CHASE, START, chaseAim, chaseFov, chaseView, countdown, newChase, stepChase, turnBetween } from './chase';
 import { RUN_OUT, growScenery, roadFrame } from './scenery';
 import { TARGETS, medalFor } from './splits';
@@ -78,18 +79,6 @@ describe('handling', () => {
     expect(engineRpm(13.1)).toBeLessThan(engineRpm(12.9));
   });
 });
-
-/** A plain driver for the tests: aim at a point up the road, and slow down for what is coming. */
-function autopilot(stage: Stage, trial: Trial): DriveInput {
-  const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-  const { car, progress } = trial;
-  const speed = Math.hypot(car.vx, car.vy);
-  const aim = poseAt(stage, progress + 10 + speed * 0.45);
-  const error = turn(Math.atan2(aim.y - car.y, aim.x - car.x) - car.heading);
-  const bend = Math.abs(turn(poseAt(stage, progress + 15 + speed * 1.3).heading - poseAt(stage, progress + 5).heading));
-  const safe = HANDLING.topSpeed / (1 + bend * 1.5);
-  return { throttle: speed < safe ? 1 : 0, brake: speed > safe + 4 ? 1 : 0, steer: Math.max(-1, Math.min(1, error * 3)) };
-}
 
 describe('stage', () => {
   const stage = buildStage();
