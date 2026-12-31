@@ -70,7 +70,7 @@ const HEADLAMP = 'Stock HL w/ Reflector';
 /** How each look appears in any glTF viewer. The game sets its own (`src/game/carModel.ts`). */
 const SHOWN = {
   paint: { color: [0.005, 0.03, 0.34], metal: 0.5, rough: 0.35 },
-  black: { color: [0.004, 0.004, 0.005], metal: 0, rough: 0.08 },
+  black: { color: [0.004, 0.004, 0.005], metal: 0, rough: 0.14 },
   matte: { color: [1, 1, 1], metal: 0, rough: 0.7 },
   metal: { color: [1, 1, 1], metal: 1, rough: 0.2 },
   glass: { color: [0.9, 0.9, 0.9], metal: 0, rough: 0, alpha: 0.25 },
