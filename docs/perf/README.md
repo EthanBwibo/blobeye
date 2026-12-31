@@ -154,4 +154,4 @@ The exhaust moved from a `ScriptProcessorNode`, which ran on the main thread, to
 | night | worklet, sound on | 267 (220 to 300) | 6.0 (5.2 to 6.3) | 7.3 | 15.9 |
 | night | before, silent | 226 (206 to 315) | 6.3 (5.1 to 6.9) | 7.5 | 14.6 |
 
-No cost to the frame rate: playing the sound, this build was faster in 7 of the 10 pairs (by 1 to 28%) and slower in 3 (by 2 to 5%), within the 30% that runs of one build differ by on this laptop. The medians' gap is that spread, not a gain.
+No cost shows: playing the sound, this build was faster in 7 of the 10 pairs (by 1 to 28%) and slower in 3 (by 2 to 5%), within the 30% that runs of one build differ by on this laptop. The medians' gap is that spread, not a gain. A set with less spread could still find a few percent.
