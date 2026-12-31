@@ -34,7 +34,7 @@ Ten sheets, on a laptop or a phone.
 ## How it was built
 
 - **A traced model.** The car's body is numbers, not a downloaded mesh. Its outlines (the roof line, the sills, the window line, the width along its length, the wheel arches) were traced point by point from two reference drawings, a side view and a top view. They are kept as curves in car units (the car is 100 long). `src/car/model.ts` reads them, and the scene builds the body from them. The tests check the traced points and the shape between them.
-- **One engine model behind the drawing and the sound.** `src/engine/model.ts` holds the firing order, the piston positions, the header delays and the revs as pure functions. The drawing uses it to move the pistons and send pulses down the pipes. The sound uses it to play a thump each time a pulse reaches the collector. Because both read the same numbers, what you see and what you hear stay in step, and switching the headers changes both at once.
+- **One engine model behind the drawing and the sound.** `src/engine/model.ts` holds the firing order, the piston positions, the header delays and the revs as pure functions. The drawing uses it to move the pistons and send pulses down the pipes. The sound follows the same revs and throttle, so what you see and what you hear stay in step.
 - **A live leaderboard.** Each stage's top ten is a Supabase table, `rally_times`, read and written over its REST API with the publishable key. The key may only read and insert. The database checks every row: the name, a possible time, and a replay whose length fits that time. The fastest run that has a replay comes back as the stage-record ghost. When the board can't be reached, the game falls back to times kept on the device. Names are checked against a small blocklist before they are sent. A GitHub Actions job reads one row a day so the free project doesn't pause.
 
 ## What was hard
@@ -42,7 +42,7 @@ Ten sheets, on a laptop or a phone.
 - **Making it look real without losing the drawing.** v1 was flat colour on purpose. v2 lights the stage with its own sky, grades each time of day, and adds glow, sun shafts and a reflection, all without a single image file: the ground's grain and the car's finishes are made in code. The blueprint's ink lines and colour tokens stay, so the look is stylised-real rather than photographic.
 - **Holding the frame rate.** The first thing v2 did was measure: a perf overlay and a scripted benchmark in a fresh Chrome (`docs/perf/`). That showed the stage was bound by draw calls, not pixels. Joining the car's parts per material and per moving frame cut Naivasha from 394 draws to 108, which paid for the light. Quality levels and automatic resolution keep phones on a level they can hold.
 - **A stall nobody could see in the code.** Every first run hitched once, for up to half a second. It turned out to be Chrome building graphics pipelines the first time the pace-note panel's glow was drawn. The fix paints the stage's notes once, hidden, during the countdown, and builds every shader before the first frame.
-- **Sound that matches the picture.** The exhaust is synthesised from the same engine model that moves the drawing, now on an AudioWorklet so it never stutters with the page. A test checks the worklet makes the same samples as the old ScriptProcessor version.
+- **A real engine from a handful of free recordings.** No free recording holds an EJ steady at each speed, the way a racing game's engine is usually built. So `scripts/sounds.mjs` finds the engine's speed through each slice of free revs from the spacing of its harmonics, plays the slice faster where the engine slowed and slower where it sped up until the pitch holds still, and loops it where it joins itself best. Five loops, from a real STI's idle to 4,300 rpm, are cross-faded by the revs, after the recorded start: crank, catch and settle. The tyres are placed where the wheels are, as the camera hears them.
 - **Facts.** Every claim on the page has a source in `docs/FACTS.md`, and anything drawn by eye is listed as illustrative. Writing that file corrected the Blobeye's own years.
 
 ## Run it
@@ -70,7 +70,7 @@ Then open the address it prints (usually http://localhost:5173).
 | Engine model | `src/engine/model.ts` | Pure functions: firing order, pulse timing, piston geometry, revs. No DOM, fully tested. |
 | Car model | `src/car/` | The traced outlines and the drivetrain, as numbers. Tested. |
 | Drawing | `src/scene/` | Three.js. Ink edges on paper-coloured faces, the car in a studio light. Camera blends between one keyframe per sheet. |
-| Sound | `src/audio/exhaust.ts` | Web Audio. Each pulse reaching the collector triggers a short thump. |
+| Sound | `src/audio/` | Web Audio, from recordings in `public/sound/` (made by `scripts/sounds.mjs`). The numbers are pure and tested (`mix.ts`). |
 | Controls and readouts | `src/ui/` | Plain DOM. |
 | The game | `src/game/` | The stages, handling, co-driver, cameras, touch controls and the shared top ten. The rules are pure functions with tests. |
 | Page and styles | `index.html`, `src/styles.css` | Light and dark themes from CSS variables, which the 3D scene also reads. |
@@ -94,5 +94,9 @@ Code is MIT licensed. See [LICENSE](LICENSE). Subaru, Impreza, WRX and STI are t
 - The favicon, touch icon (`public/apple-touch-icon.png`, drawn from `favicon.svg`), share image, screenshots and demo clips are this project's own, under the same MIT licence.
 - Studio lighting: [Studio Small 08](https://polyhaven.com/a/studio_small_08) by Sergej Majboroda, from Poly Haven, CC0 (`public/hdri/`).
 - Type: Barlow, Barlow Condensed and IBM Plex Mono, under the SIL Open Font License 1.1, served from the site through the `@fontsource` packages.
-- The car, engine, stages and sounds are drawn and synthesised in code: no third-party models or recordings.
+- The car, engine and stages are drawn in code: no third-party models.
+- Sound, from [freesound.org](https://freesound.org), trimmed, looped and filtered (`public/sound/CREDITS.md` has each file and what was cut):
+  - [Subaru Impreza STI idling](https://freesound.org/people/MilanKovanda/sounds/625702/) by MilanKovanda, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  - [inside car 90 km asphalt 190710_0056.wav](https://freesound.org/people/klankbeeld/sounds/612011/) by [klankbeeld](https://freesound.org/people/klankbeeld/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  - CC0, credited anyway: [subaru impreza start up-idle-launch limiter.wav](https://freesound.org/people/t33kno/sounds/369797/) by t33kno, [WRX - Exhaust sounds](https://freesound.org/people/ulose2piranha/sounds/273334/) by ulose2piranha, [Car driving at fast speed on dirt road](https://freesound.org/people/felix.blume/sounds/685233/) by felix.blume, [Car_Drive_Splash_02.wav](https://freesound.org/people/BenDrain/sounds/487826/) by BenDrain, [auto car or van stop brake skid gravel short.flac](https://freesound.org/people/kyles/sounds/637161/) by kyles and [Wind Whipping By.wav](https://freesound.org/people/FunWithSound/sounds/361487/) by FunWithSound.
 - No official logos or brand artwork. The number plates carry made-up words.

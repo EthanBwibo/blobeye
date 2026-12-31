@@ -26,6 +26,7 @@ The stages are built in code from a list of points (`src/game/stages.ts`): the r
 - **Getting back.** If the car leaves the road, R puts it back on.
 - **Cameras.** Close chase, far chase, bonnet and cockpit (C).
 - **Light.** Each run gets a random time of day: dawn, midday, dusk or night. At night the headlights light the road (L).
+- **Sound.** Recorded, not synthesised. The engine is five loops of real Subarus, from an STI's idle to 4,300 rpm, cross-faded by the revs and played faster between them; off the throttle it goes quieter and duller. Turning the sound on plays a real start first: the crank fades in, the catch brings it to full volume at about 0.4 s (a little different each time), and it settles into the loops. Under it, well below the engine: gravel crunch, the roar of a smooth road on the bridge and the cattle grid, softer on sand, mud and the verge, a wash and a splash in water, a scrabble when the car slides, and wind rising with speed. The tyres are heard from where the wheels are, so they move with the camera: ahead and below in the chase, either side in the cockpit. Each tyre recording drifts a little in pitch and level, and comes in with a short attack when the surface changes. How the recordings were cut: `scripts/sounds.mjs`; who made them: `public/sound/CREDITS.md`.
 
 ## What you race against
 
@@ -40,7 +41,7 @@ The stages are built in code from a list of points (`src/game/stages.ts`): the r
 - **Damage, tyre wear, weather.** They add rules without adding learning.
 - **A career, unlocks or currency.** The three stages are open from the start.
 - **Accounts.** The board takes a name, nothing more.
-- **Licensed models, recordings or brand artwork.** Everything is drawn and synthesised in code (see the README's credits).
+- **Licensed models or brand artwork.** Everything is drawn in code. The sound is free recordings, CC0 and CC BY 4.0 (see the README's credits).
 
 ## Scope
 
