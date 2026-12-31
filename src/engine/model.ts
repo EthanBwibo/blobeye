@@ -100,8 +100,18 @@ export function drawingRevsPerSecond(rpm: number, reducedMotion: boolean): numbe
   return base + ((rpm - IDLE_RPM) / (LIMIT_RPM - IDLE_RPM)) * 5;
 }
 
-/** What the tyres are on, as the sound hears it: loose stones, something softer (sand, mud, grass, bush), or water. */
-export type RoadSurface = 'gravel' | 'soft' | 'water';
+/**
+ * What the tyres are on, as the sound hears it: loose stones, something softer (sand, mud, grass, bush),
+ * something hard and smooth (the bridge's deck, the cattle grid's bars), or water.
+ */
+export type RoadSurface = 'gravel' | 'soft' | 'hard' | 'water';
+
+/** Where something is heard from: metres to the listener's right, above them and behind them (Web Audio's axes: the listener faces -z). */
+export interface Heard {
+  x: number;
+  y: number;
+  z: number;
+}
 
 /** The car on a stage, for the sound of the tyres and the wind. */
 export interface RoadState {
@@ -112,6 +122,9 @@ export interface RoadState {
   surface: RoadSurface;
   /** False in the air, over a crest: the tyres go quiet, the wind does not. */
   grounded: boolean;
+  /** Where the car's left and right tyres meet the road, as the camera hears them. */
+  left: Heard;
+  right: Heard;
 }
 
 /** Live state shared by the drawing, the sound and the controls. */
