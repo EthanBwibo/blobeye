@@ -105,6 +105,25 @@ The stage is already drawn a material at a time: the grass, the tufts, the rocks
 
 The triangles are 141k a frame: the tufts 24k, the car's paint 16k and its tyres 14k. As above, the time goes on objects and draws, not on them.
 
+## Fewer draw calls: the car joined
+
+The solid car is now drawn a material at a time for each part that moves by itself (the body, the bonnet, each wheel), and the see-through ground in one pass. Measured with `node scripts/bench.mjs --runs 5 --against v2 --fresh --label draw-calls`: this build at commit `31855f1` and v2 at `5ce6f25`, taking turns, each run in a Chrome of its own, so every run is a browser's first. Kept in [`draw-calls.json`](draw-calls.json).
+
+| Naivasha | build | fps, median (range) | p95 ms, median (range) | p99 ms | slowest frame ms, median (range) | draw calls |
+| --- | --- | --- | --- | --- | --- | --- |
+| dusk | joined | 281 (245 to 311) | 5.3 (4.9 to 6.0) | 6.6 | 16.6 (14.3 to 23.9) | 113 |
+| dusk | v2 | 238 (176 to 243) | 5.7 (5.6 to 8.4) | 8.0 | 180 (176 to 303) | 395 |
+| night | joined | 290 (217 to 319) | 5.1 (4.9 to 7.0) | 6.5 | 13.8 (13.0 to 18.6) | 113 |
+| night | v2 | 214 (164 to 250) | 6.2 (5.5 to 8.1) | 8.5 | 269 (179 to 301) | 395 |
+
+The draws fell by 71%, and the median frame rate rose 18% at dusk and 35% at night. Runs of one build differ by up to 30% on this laptop, so the pairs say more than the medians: of the 10 pairs of runs made one after the other, this build was faster in 9, by 18 to 77%, and 7% slower in 1. The p95 and p99 fall a little. In all 10 of v2's runs the slowest frame was the stall at 8.3 s, below. In this build's runs it was 13 to 24 ms.
+
+What limits it is still the main thread, but only just. From 10 s to 40 s of a dusk run it was busy 99.4% of the time against v2's 99.6%, with the script's share down from 79% to 71%. The graphics card's 3D engine went from 85% to 89% busy. It is nearly full, so more cuts in draws will buy less from here, and pixels start to count.
+
+The pictures are the same. In one task, a frame was drawn both this build's way and v2's way (the car part by part, the ground in two passes), at the same moment from the same camera. All 1,049,088 pixels were the same, at 4 moments: Naivasha at dusk (8 s and 30 s) and at night (20 s), and Hell's Gate at dusk (23 s).
+
+A raced ghost is see-through, so it is still drawn part by part: about 350 draws more while it is shown.
+
 ## One stall in a fresh browser, and its cause
 
 The first run after Chrome starts had one frame of 180 to 300 ms. On Naivasha at 1366x768 it came at 8.3 s on the stage's clock (236 m in), in all 8 such runs. At 683x384 it came at 4.3 s, and on Hell's Gate at 23.1 s. Later runs in the same Chrome had no such frame. It was not the fonts, the co-driver's voice, garbage collection or Chrome's shader caches on disk.
