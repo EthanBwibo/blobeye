@@ -2,8 +2,9 @@
 
 Two switches in the address measure the Safari stage, on any build:
 
-- `?perf` shows a line along the bottom of the game's screen: frames per second and the 95th percentile frame time over the last 120 frames, then the last frame's draw calls, triangles and size in pixels. It is written twice a second.
-- `?bench=<stage>&light=<dawn|midday|dusk|night>` goes straight into that stage at that light, with no drive off the sheet. The scripted driver (`src/game/autopilot.ts`) drives from the start to the finish. Only the run is timed, not the build or the count. At the finish the result is on `window.__bench` and on the console as one line starting `BENCH `. The stages are `naivasha`, `hells-gate` and `roysambu`. A run by the scripted driver goes on no board, is never sent, and leaves no ghost or best run on the device.
+- `?perf` shows a line along the bottom of the game's screen: frames per second and the 95th percentile frame time over the last 120 frames, then the last frame's draw calls, triangles and size in pixels, the quality level and the share of that level's size it is drawn at (the automatic resolution, `src/game/quality.ts`). It is written twice a second.
+- `?bench=<stage>&light=<dawn|midday|dusk|night>` goes straight into that stage at that light, with no drive off the sheet. The scripted driver (`src/game/autopilot.ts`) drives from the start to the finish. Only the run is timed, not the build or the count. At the finish the result is on `window.__bench` and on the console as one line starting `BENCH `, and with `?perf` the overlay holds it: fps, p50, p95, p99 and worst frame, the mean draw calls, and the size and level drawn at. The stages are `naivasha`, `hells-gate` and `roysambu`. A run by the scripted driver goes on no board, is never sent, and leaves no ghost or best run on the device. It is drawn at the device's own quality level, always at that level's full size: the automatic resolution is off, and the setting cannot be changed during it.
+- `?quality=<lite|standard|high>` draws at that level, whatever the setting on the device. With `?bench` it says which level is timed.
 
 `scripts/bench.mjs` runs `?bench` in Chrome on this machine and keeps the result here.
 
@@ -13,15 +14,18 @@ Two switches in the address measure the Safari stage, on any build:
 node scripts/bench.mjs                    # builds, then 3 runs each of naivasha at dusk and at night
 node scripts/bench.mjs --runs 5 --label after-grass
 node scripts/bench.mjs --no-build --size 683x384 --case naivasha:dusk --case roysambu:midday
+node scripts/bench.mjs --runs 5 --against v2 --label draw-calls  # this build and v2's, in turns
+node scripts/bench.mjs --runs 5 --fresh --label stall              # a new Chrome for every run
+node scripts/bench.mjs --quality lite --label lite                 # ?quality=lite
 ```
 
-It builds the site (unless `--no-build`), serves `dist` with `vite preview`, and opens a headless Chrome on a profile of its own with these flags: `--headless=new --use-angle=d3d11 --enable-gpu --ignore-gpu-blocklist --disable-gpu-vsync --disable-frame-rate-limit`. The page is `--size` (1366x768 if left out) at a pixel ratio of 1. The cases take turns, so warming up and drift favour neither. It prints a table and writes `docs/perf/<label>.json` (`baseline-v1` if left out), with every run in it. Give every run after the baseline a `--label` of its own, or it writes over `baseline-v1.json`.
+It builds the site (unless `--no-build`), serves `dist` with `vite preview`, and opens a headless Chrome on a profile of its own with these flags: `--headless=new --use-angle=d3d11 --enable-gpu --ignore-gpu-blocklist --disable-gpu-vsync --disable-frame-rate-limit`. The page is `--size` (1366x768 if left out) at a pixel ratio of 1. The cases take turns, so warming up and drift favour neither. `--against <git ref>` checks that commit out in a worktree of its own (borrowing this checkout's `node_modules` through a link), builds it, serves it beside this build and takes turns between the two, swapping which goes first each run. `--fresh` opens a new Chrome on a new profile for every run, so every run is a browser's first (see the stall, below). It prints a table and writes `docs/perf/<label>.json` (`baseline-v1` if left out), with every run in it. Give every run after the baseline a `--label` of its own, or it writes over `baseline-v1.json`.
 
 It stops with an error when:
 
 - Chrome draws in software (SwiftShader, llvmpipe and the like): that measures the CPU, not the graphics card.
 - A run sends a time, keeps a board, ghost or best run on the device, or throws.
-- The page is not the size asked for, or a run is not the stage and light asked for.
+- The page is not the size asked for, or a run is not the stage, light or quality asked for, or was drawn at less than its level's full size.
 - A run does not finish in 300 s.
 
 To compare a change, run it at least 5 times before and after, on the same machine, plugged in. A difference smaller than the spread between runs (below) is no difference.
@@ -34,7 +38,7 @@ To compare a change, run it at least 5 times before and after, on the same machi
 
 A phone holds the frame rate to its screen's, 60 or 120 a second, so the fps reads 60 or 120 when it keeps up. Watch the p95 instead. On a 60 Hz screen, a p95 over 16.7 ms means more than one frame in twenty came late. A phone draws the lighter stage (fewer pixels, half the bush), so its draw calls and triangles are not the laptop's.
 
-For a run that is the same every time, open `?bench=naivasha&light=dusk&perf`. The line shows during the run, and the end screen stays up after it. For the whole run's result, connect the phone to a computer and open `chrome://inspect` there: the phone's console has the `BENCH` line.
+For a run that is the same every time, open `?bench=naivasha&light=dusk&perf`. The line shows during the run, and at the finish it changes to the whole run's result, starting `Run:`, which stays up with the end screen. Add `&quality=high` (or `lite`, `standard`) to time another level. The console's `BENCH` line, through `chrome://inspect` on a computer, has the rest.
 
 ## Baseline: v1, before any change to the look
 
@@ -53,7 +57,20 @@ The phone: a Samsung S23+ in Chrome, held sideways, `?bench=naivasha&light=dusk&
 | --- | --- | --- | --- | --- | --- |
 | 13 s, 37 s, 71 s | 60 | 16.8 | 384 to 402 | 114k to 118k | 707x326 |
 
-60 fps with a p95 of one 60 Hz refresh means the phone is held at the browser's cap: this shows it is never late, not how much room it has. It draws 707x326 on a 2340x1080 screen, about 9% of its pixels and with no edge smoothing, because every touch screen gets the lite drawing. That, not the frame rate, is why the phone looks jagged.
+60 fps with a p95 of one 60 Hz refresh means the phone is held at the browser's cap: this shows it is never late, not how much room it has. It draws 707x326 on a 2340x1080 screen, about 9% of its pixels and with no edge smoothing, because every touch screen got the lite drawing. That, not the frame rate, is why the phone looked jagged. Since the quality levels it starts on standard, as a laptop does.
+
+## Quality levels: standard draws what v1 drew
+
+The quality levels (`src/game/quality.ts`) keep the laptop's drawing as standard, so the baseline above still stands for it. Checked with `node scripts/bench.mjs --runs 5 --against v2 --quality standard --label quality-standard`: this build and v2's, 5 runs of each case, taking turns, on the same laptop and Chrome as the baseline, at commit `fc296cb`. Kept in [`quality-standard.json`](quality-standard.json).
+
+| Naivasha | build | fps, median (range) | p95 ms, median (range) | p99 ms | draw calls |
+| --- | --- | --- | --- | --- | --- |
+| dusk | quality levels | 209 (206 to 246) | 6.1 (5.7 to 6.2) | 7.2 | 395 |
+| dusk | v2 | 214 (169 to 247) | 5.8 (5.4 to 8.1) | 6.9 | 395 |
+| night | quality levels | 217 (168 to 242) | 5.8 (5.7 to 8.4) | 7.1 | 395 |
+| night | v2 | 213 (208 to 240) | 5.8 (5.8 to 7.0) | 7.1 | 395 |
+
+No measurable difference: the gaps are 2 to 3%, and runs of the same build differ by up to 30%. Both ran faster than the baseline did on the same laptop (about 210 fps against 191): the machine, not the code, which is why a change is timed in turns with the build before it (`--against`) and not against an old table. The draw calls and triangles are the same.
 
 ## What limits it: the main thread, not the pixels
 

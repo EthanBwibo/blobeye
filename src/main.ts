@@ -88,7 +88,8 @@ const rally = initRallyGate({
   },
   duckEngine: (on) => synth.duck(on),
   lendCar: () => scene?.lendCar() ?? null,
-  onFrame: perfOverlay,
+  onFrame: perfOverlay?.frame,
+  quality: perf.quality ?? undefined,
   onExit() {
     playing = false;
     scene?.park();
@@ -102,7 +103,7 @@ if (perf.bench) {
   playing = true;
   scroll.lock();
   document.body.classList.add('rally-on');
-  void import('./game/bench').then(({ runBench }) => runBench(bench, state, perfOverlay));
+  void import('./game/bench').then(({ runBench }) => runBench(bench, state, perfOverlay, perf.quality ?? undefined));
 }
 
 /** Scroll position measured in sheets of the story: 0 at the first sheet. */

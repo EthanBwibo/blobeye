@@ -6,6 +6,9 @@
 import * as THREE from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+// Each test takes half a second alone, but the whole suite at once can push one past the usual 5 s.
+vi.setConfig({ testTimeout: 20_000 });
+
 vi.mock('three', async (load) => {
   const real = await load<typeof import('three')>();
   /** Does everything a renderer is asked to, and draws nothing. */

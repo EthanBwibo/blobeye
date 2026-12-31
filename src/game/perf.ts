@@ -4,6 +4,7 @@
  * `src/ui/perfOverlay.ts`, the benchmark `bench.ts`.
  */
 import { LIGHTS, type Light } from './light';
+import { QUALITY_LEVELS, type QualityLevel } from './quality';
 import type { WorldStats } from './world';
 
 /** The last frames' times, in milliseconds, kept in a ring of fixed size: the oldest goes as a new one comes. */
@@ -53,10 +54,19 @@ export function summarize(log: FrameLog): FrameSummary {
   };
 }
 
+/** The picture's size as drawn, its level, and the share of that level's full size. */
+const drawnAt = (last: WorldStats): string => `${last.width}×${last.height} ${last.quality} ${Math.round(last.scale * 100)}%`;
+
 /** One line for the overlay: the frame rate and the slow frames over the log, and what the last frame cost. */
 export function perfLine(summary: FrameSummary, last: WorldStats): string {
   const k = Math.round(last.triangles / 1000);
-  return `${Math.round(summary.fps)} fps · p95 ${summary.p95.toFixed(1)} ms · ${last.calls} calls · ${k}k tris · ${last.width}×${last.height}`;
+  return `${Math.round(summary.fps)} fps · p95 ${summary.p95.toFixed(1)} ms · ${last.calls} calls · ${k}k tris · ${drawnAt(last)}`;
+}
+
+/** One line for the overlay at the end of a benchmark: the whole run, to read off a phone, which has no console. */
+export function benchLine(run: FrameSummary, calls: number, last: WorldStats): string {
+  const ms = [run.p50, run.p95, run.p99, run.worst].map((each) => each.toFixed(1));
+  return `Run: ${Math.round(run.fps)} fps · p50 ${ms[0]} p95 ${ms[1]} p99 ${ms[2]} worst ${ms[3]} ms · ${calls} calls · ${drawnAt(last)}`;
 }
 
 export interface PerfFlags {
@@ -68,6 +78,8 @@ export interface PerfFlags {
    * Naivasha, as everywhere else; the result says which was driven.
    */
   bench: { stage: string; light: Light } | null;
+  /** `?quality=<lite|standard|high>`: draw the stage at that level, whatever the setting on the device. Null if it is not a level. */
+  quality: QualityLevel | null;
 }
 
 /** The measuring switches in the address's query string, such as `location.search`. */
@@ -75,5 +87,6 @@ export function parsePerfFlags(search: string): PerfFlags {
   const params = new URLSearchParams(search);
   const stage = params.get('bench');
   const light = LIGHTS.find((each) => each === params.get('light')) ?? 'dusk';
-  return { overlay: params.has('perf'), bench: stage === null ? null : { stage, light } };
+  const quality = QUALITY_LEVELS.find((each) => each === params.get('quality')) ?? null;
+  return { overlay: params.has('perf'), bench: stage === null ? null : { stage, light }, quality };
 }

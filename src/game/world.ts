@@ -20,13 +20,12 @@ import { SKIES, type Light } from './light';
 import { NAIVASHA_BUSH, RUN_OUT, growScenery, roadFrame, scatter, type BushMix } from './scenery';
 import type { GhostPose } from './ghost';
 import { KERB_WIDTH, placeAt, type Stage } from './stage';
+import { QUALITY, drawnRatio, type QualityLevel } from './quality';
 
 /** The car is drawn this long, in metres. */
 export const CAR_LENGTH = 4.6;
 /** Metres per unit of the car model, which is 100 long. */
 export const UNIT = CAR_LENGTH / 100;
-/** The most dust that is ever in the air. A phone keeps less (see `World.mostDust`). */
-export const MOST_DUST = 420;
 /** The opacity of the ghost car. */
 const GHOST_OPACITY = 0.32;
 /** The front wheels turn this far at full lock, in radians. */
@@ -85,8 +84,8 @@ export interface View {
 export interface WorldOptions {
   /** The bush beside this stage's road. */
   bush?: BushMix;
-  /** A phone: fewer pixels, no smoothing of edges, half the bush and less dust, so it keeps up. */
-  lite?: boolean;
+  /** How finely it is drawn (see `QUALITY`). Standard if left out. */
+  quality?: QualityLevel;
 }
 
 export interface World {
@@ -109,6 +108,8 @@ export interface World {
   releaseCar(): void;
   /** The most puffs of dust this world will draw. */
   mostDust: number;
+  /** Draw at this share of the level's full size, from 1 down: the automatic resolution (`stepScaling` in `quality.ts`). */
+  setScale(scale: number): void;
   /** What the last frame cost. Read it after `draw`: the counts start again with each frame. */
   stats(): WorldStats;
   /** Let go of the graphics memory. The world cannot be drawn again. */
@@ -122,6 +123,9 @@ export interface WorldStats {
   /** The picture's size in pixels, as drawn: the screen's size times the pixel ratio. */
   width: number;
   height: number;
+  /** The level it is drawn at, and the share of that level's full size. */
+  quality: QualityLevel;
+  scale: number;
 }
 
 /**
@@ -474,13 +478,12 @@ function dustMaterial(): THREE.ShaderMaterial {
 }
 
 export function createWorld(stage: Stage, options: WorldOptions = {}): World {
-  const lite = options.lite ?? false;
-  const mostDust = lite ? 160 : MOST_DUST;
+  const quality = options.quality ?? 'standard';
+  const { mostDust, antialias } = QUALITY[quality];
   // See-through, so the drawing sheet can show through the stage on the way in.
-  const renderer = new THREE.WebGLRenderer({ antialias: !lite, alpha: true, powerPreference: 'high-performance' });
-  // Enough to look sharp; more only costs frames on a laptop's graphics. A phone draws fewer pixels than its
-  // screen has and lets the browser stretch them: its screen is small and dense enough that it hardly shows.
-  renderer.setPixelRatio(lite ? Math.min(window.devicePixelRatio || 1, 1) * 0.85 : Math.min(window.devicePixelRatio || 1, 1.5));
+  const renderer = new THREE.WebGLRenderer({ antialias, alpha: true, powerPreference: 'high-performance' });
+  let scale = 1;
+  renderer.setPixelRatio(drawnRatio(quality, window.devicePixelRatio));
   const canvas = renderer.domElement;
   const scene = new THREE.Scene();
   const fog = new THREE.Fog(0, SKIES.dusk.fog.near, SKIES.dusk.fog.far);
@@ -676,7 +679,7 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   }
 
   // --- The bush: every tree, rock and tuft is one of a few simple shapes, drawn many times
-  const bush = growScenery(stage, options.bush ?? NAIVASHA_BUSH, lite ? 0.5 : 1);
+  const bush = growScenery(stage, options.bush ?? NAIVASHA_BUSH, QUALITY[quality].bush);
   const spot = new THREE.Object3D();
   const tint = new THREE.Color();
   const many = <T>(geometry: THREE.BufferGeometry, material: THREE.Material, items: readonly T[], place: (item: T) => number): void => {
@@ -1067,6 +1070,12 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     renderer.toneMappingExposure = sky.exposure;
   };
 
+  const setScale = (share: number): void => {
+    if (share === scale) return;
+    scale = share;
+    renderer.setPixelRatio(drawnRatio(quality, window.devicePixelRatio, scale));
+  };
+
   const resize = (width: number, height: number): void => {
     renderer.setSize(width, height, false);
     camera.aspect = width / Math.max(1, height);
@@ -1210,8 +1219,8 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   const stats = (): WorldStats => {
     const { calls, triangles } = renderer.info.render;
     const gl = renderer.getContext();
-    return { calls, triangles, width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
+    return { calls, triangles, width: gl.drawingBufferWidth, height: gl.drawingBufferHeight, quality, scale };
   };
 
-  return { canvas, resize, applyTheme, setLight, draw, setReveal, adoptCar, releaseCar, mostDust, stats, dispose };
+  return { canvas, resize, applyTheme, setLight, draw, setReveal, adoptCar, releaseCar, mostDust, setScale, stats, dispose };
 }
