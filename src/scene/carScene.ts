@@ -26,6 +26,7 @@ import {
   type Point,
 } from '../car/model';
 import { PLATES, PLATE_WORD } from '../car/plates';
+import { boxUv, finish } from './surfaces';
 
 /** A number plate as a picture: a flat colour, a thin border and the word. Drawn again whenever the colours change. */
 function plateFace(): { texture: THREE.CanvasTexture; paint(ground: string, ink: string): void } {
@@ -447,29 +448,37 @@ function glassy(opacity: number): THREE.MeshPhysicalMaterial {
   return material;
 }
 
+/** How many of the car's units one tile of a finish covers, on parts given box-projected texture coordinates. */
+const TILE = 6;
+
 export function createCar(): Car {
   const flat = () => new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  const lit = (parameters: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, ...parameters });
+  /** The tyres keep the lathe's own coordinates: once round the tyre, and once across it from bead to bead. */
+  const rubber = finish(lit({ roughness: 0.92, metalness: 0 }), 'grain', [40, 6], 0.7);
+  rubber.userData.ownUv = true;
   const mat = {
     /** The paint: lit, metallic, under a clearcoat. */
     body: paintMaterial(),
-    /** The paint's middle and darkest tones as plain colours, for small parts laid on the body. */
-    paint: flat(),
-    shade: flat(),
-    /** Window frames, arch wells and openings. */
-    dark: flat(),
+    /** The paint's middle and darkest tones, lit, for small parts laid on the body. */
+    paint: lit({ metalness: 0.5, roughness: 0.45 }),
+    shade: lit({ metalness: 0.4, roughness: 0.55 }),
+    /** Window frames, arch wells and openings: grained black plastic and rubber. */
+    dark: finish(lit({ metalness: 0, roughness: 0.8 }), 'grain', 1 / TILE, 0.8),
     /** The panes inside the frames. */
     glass: glassMaterial(),
     /** Rubber: dark and matt, but it still catches a soft sheen from the studio on its sidewalls. */
-    tyre: new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide }),
+    tyre: rubber,
     /** Edge lines drawn on top of the body. */
     line: new THREE.LineBasicMaterial(),
     /** The same line colour as a surface, drawn inside-out and slightly enlarged, for the outline. */
     hull: new THREE.MeshBasicMaterial({ side: THREE.BackSide }),
-    /** Metallic gold: the wheels, and the amber reflector in each headlamp. */
-    gold: new THREE.MeshStandardMaterial({ metalness: 1, roughness: 0.3, side: THREE.DoubleSide }),
+    /** Gold-painted alloy: the wheels, and the amber reflector in each headlamp. */
+    gold: finish(lit({ metalness: 1, roughness: 0.34 }), 'cast', 1 / TILE, 0.35),
     /** The sides of the spokes and the inside of the rim, darker, so the wheel has depth. */
-    goldDeep: new THREE.MeshStandardMaterial({ metalness: 1, roughness: 0.45, side: THREE.DoubleSide }),
-    metal: flat(),
+    goldDeep: finish(lit({ metalness: 1, roughness: 0.5 }), 'cast', 1 / TILE, 0.35),
+    /** Bare steel: the brake discs, the bulb caps and the exhaust tip. */
+    metal: finish(lit({ metalness: 1, roughness: 0.4 }), 'brushed', 1 / TILE, 0.5),
     /** Polished chrome: the lamp bowls. It shows nothing but the studio it reflects. */
     chrome: new THREE.MeshStandardMaterial({ metalness: 1, roughness: 0.12, side: THREE.DoubleSide }),
     /** The clear headlamp lens, domed over the lamps. */
@@ -478,7 +487,8 @@ export function createCar(): Car {
     projector: new THREE.MeshPhysicalMaterial({ roughness: 0.05, clearcoat: 1, side: THREE.DoubleSide }),
     /** The tail lamps' red lens, over the housing and lamps. */
     tailLens: glassy(0.5),
-    tail: flat(),
+    /** The tail lamps' red housing, behind the lens. */
+    tail: lit({ metalness: 0, roughness: 0.4 }),
     tailGlow: flat(),
     /** The wire mesh across the intake in the front bumper. */
     mesh: new THREE.LineBasicMaterial(),
@@ -1042,8 +1052,17 @@ export function createCar(): Car {
   /** Every colour on the car, with the colour it drains to on the X-ray sheet and how far it goes. */
   let paints: { to: THREE.Color; from: THREE.Color; drained: THREE.Color; much: number }[] = [];
   let xray = 0;
+  /** The lit materials' shine and grain, which drain with the colour: drained, the car is matt paper. */
+  const shines = Object.values(mat)
+    .filter((m) => m instanceof THREE.MeshStandardMaterial)
+    .map((m) => ({ m, env: m.envMapIntensity, bump: m.normalScale.x, clearcoat: m instanceof THREE.MeshPhysicalMaterial ? m.clearcoat : 0 }));
   const paint = (): void => {
     for (const p of paints) p.to.copy(p.from).lerp(p.drained, xray * p.much);
+    for (const { m, env, bump, clearcoat } of shines) {
+      m.envMapIntensity = env * (1 - 0.7 * xray);
+      m.normalScale.setScalar(bump * (1 - xray));
+      if (m instanceof THREE.MeshPhysicalMaterial) m.clearcoat = clearcoat * (1 - 0.95 * xray); // never 0, which would build the shader again
+    }
   };
   const applyTheme = (token: (name: string) => THREE.Color): void => {
     const paper = token('--paper');
@@ -1078,6 +1097,7 @@ export function createCar(): Car {
     plates.rear.paint(css('--plate-yellow'), css('--plate-ink'));
     paint();
   };
+  boxUv(car, 1);
   // Solid, the car is drawn a material at a time for each part that moves by itself: the body, the bonnet and each wheel.
   const joins = [car, bonnet, ...hubs.map(([hub]) => hub)].map(joinParts);
 

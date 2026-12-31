@@ -15,6 +15,9 @@ import { DRIVE_OFF_SHEET, ENGINE_FIRST_SHEET, NARROW_WIDTH, cameraAt, cameraDist
 import { createCar } from './carScene';
 import { lightStudio } from './studio';
 import { XRAY_LAYER, createDrivetrain } from './drivetrainScene';
+import { createGlow } from './glow';
+import { boxUv, finish } from './surfaces';
+import { levelFor } from '../game/quality';
 import type { Handoff } from './handoff';
 
 export interface EngineScene {
@@ -60,18 +63,29 @@ export function createEngineScene(
 ): EngineScene {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // The firing flashes and the pulses glow, except on a device that says it is a weak one (as the game's lite level).
+  const weak = levelFor('auto', { memory: (navigator as { deviceMemory?: number }).deviceMemory, cores: navigator.hardwareConcurrency }) === 'lite';
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(cameraAt(0).fov, 1, 0.5, 400);
 
-  // Blueprint look: paper-coloured faces, ink edges. No lighting needed.
+  // The moving parts are lit metal with the drawing's ink edges on them; the casing is a see-through ghost, so
+  // they show. Each finish's grain is about a tenth of the width of a piston.
   const offset = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
+  const metal = (roughness: number) => new THREE.MeshStandardMaterial({ ...offset, metalness: 1, roughness });
   const mat = {
-    fill: new THREE.MeshBasicMaterial(offset),
+    /** The pistons. */
+    alloy: finish(metal(0.42), 'cast', 1.2, 0.06),
+    /** The rods, the crankshaft and the bolts. */
+    steel: finish(metal(0.3), 'brushed', 1.2, 0.05),
+    /** The rocker covers, and the headers, rougher with heat. */
+    casting: finish(metal(0.6), 'cast', 1.2, 0.1),
+    pipe: finish(metal(0.5), 'brushed', 1.2, 0.05),
     ghost: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide }),
     line: new THREE.LineBasicMaterial(),
     soft: new THREE.LineBasicMaterial({ transparent: true, opacity: 0.45 }),
     hull: new THREE.MeshBasicMaterial({ side: THREE.BackSide }),
-    gold: new THREE.MeshBasicMaterial(offset),
+    /** The crank pins and the collector, picked out in gold as the drawing always had them. */
+    gold: finish(metal(0.32), 'cast', 1.2, 0.05),
     fire: new THREE.MeshBasicMaterial(),
   };
 
@@ -124,14 +138,14 @@ export function createEngineScene(
   for (const c of CYLINDERS) {
     part(alongX(0.46, 1.16, 40, true), mat.ghost, mat.line).position.set(c.side * 1.2, 0, c.z);
 
-    const piston = part(alongX(0.42, 0.42), mat.fill, mat.line);
+    const piston = part(alongX(0.42, 0.42), mat.alloy, mat.line);
     piston.position.z = c.z;
     const ring = new THREE.LineSegments(new THREE.EdgesGeometry(alongX(0.425, 0.02, 32, true)), mat.line);
     ring.position.x = c.side * 0.12;
     piston.add(ring);
     pistons.push(piston);
 
-    const rod = part(new THREE.BoxGeometry(ROD_LENGTH, 0.11, 0.1), mat.fill, mat.line);
+    const rod = part(new THREE.BoxGeometry(ROD_LENGTH, 0.11, 0.1), mat.steel, mat.line);
     rod.position.z = c.z;
     rods.push(rod);
 
@@ -148,9 +162,9 @@ export function createEngineScene(
   // Cylinder heads and rocker covers
   for (const side of [-1, 1]) {
     part(new THREE.BoxGeometry(0.44, 1.25, 2.2), mat.ghost, mat.line).position.set(side * 2.0, 0, 0);
-    part(new THREE.BoxGeometry(0.2, 1.02, 2.0), mat.fill, mat.line).position.set(side * 2.32, 0, 0);
+    part(new THREE.BoxGeometry(0.2, 1.02, 2.0), mat.casting, mat.line).position.set(side * 2.32, 0, 0);
     for (let i = 0; i < 4; i++) {
-      part(alongX(0.05, 0.06, 10), mat.fill, mat.line).position.set(
+      part(alongX(0.05, 0.06, 10), mat.steel, mat.line).position.set(
         side * 2.44,
         i < 2 ? 0.38 : -0.38,
         i % 2 ? 0.8 : -0.8,
@@ -161,9 +175,9 @@ export function createEngineScene(
   // Crankshaft
   const crank = new THREE.Group();
   engine.add(crank);
-  part(alongZ(0.12, 2.9), mat.fill, mat.line, crank);
+  part(alongZ(0.12, 2.9), mat.steel, mat.line, crank);
   for (const z of [0.92, 0.6, 0.28, -0.28, -0.6, -0.92]) {
-    part(alongZ(0.4, 0.05, 28), mat.fill, mat.line, crank).position.z = z;
+    part(alongZ(0.4, 0.05, 28), mat.steel, mat.line, crank).position.z = z;
   }
   for (const c of CYLINDERS) {
     part(alongZ(0.09, 0.26, 16), mat.gold, mat.line, crank).position.set(
@@ -172,7 +186,7 @@ export function createEngineScene(
       c.z,
     );
   }
-  part(alongZ(0.34, 0.14, 28), mat.fill, mat.line, crank).position.z = 1.42;
+  part(alongZ(0.34, 0.14, 28), mat.steel, mat.line, crank).position.z = 1.42;
   part(new THREE.BoxGeometry(0.08, 0.2, 0.16), mat.gold, mat.line, crank).position.set(0, 0.26, 1.42);
 
   // Exhaust headers: two layouts, one visible at a time.
@@ -186,7 +200,7 @@ export function createEngineScene(
   engine.add(pipes.unequal, pipes.equal);
 
   function tube(path: THREE.Curve<THREE.Vector3>, group: THREE.Group, radius = 0.09): void {
-    group.add(new THREE.Mesh(new THREE.TubeGeometry(path, 56, radius, 10), mat.fill));
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(path, 56, radius, 10), mat.pipe));
     group.add(new THREE.Mesh(new THREE.TubeGeometry(path, 56, radius + 0.018, 10), mat.hull));
   }
   for (const c of CYLINDERS) {
@@ -227,6 +241,10 @@ export function createEngineScene(
     return m;
   });
 
+  // The glow is drawn into half-float pictures, which a few graphics chips cannot draw into: there it is left off.
+  const halfFloat = renderer.extensions.has('EXT_color_buffer_half_float') || renderer.extensions.has('EXT_color_buffer_float');
+  const glow = weak || !halfFloat ? null : createGlow(renderer, [...flashes, ...pulses]);
+
   function setHeaders(mode: HeaderMode): void {
     pipes.unequal.visible = mode === 'unequal';
     pipes.equal.visible = mode === 'equal';
@@ -237,7 +255,11 @@ export function createEngineScene(
     const css = getComputedStyle(document.documentElement);
     const token = (name: string) => new THREE.Color(css.getPropertyValue(name).trim());
     const ink = token('--ink');
-    mat.fill.color = token('--paper');
+    const metalTone = token('--metal');
+    mat.alloy.color = metalTone.clone();
+    mat.steel.color = metalTone.clone().multiplyScalar(0.85);
+    mat.casting.color = metalTone.clone().multiplyScalar(0.55);
+    mat.pipe.color = metalTone.clone().multiplyScalar(0.7);
     mat.ghost.color = ink;
     mat.line.color = ink;
     mat.soft.color = ink;
@@ -266,6 +288,7 @@ export function createEngineScene(
     height = window.innerHeight;
     narrow = width <= NARROW_WIDTH;
     renderer.setSize(width, height, false);
+    glow?.resize();
     camera.aspect = width / height;
     // Shift the picture off-centre so the engine sits clear of the notes.
     if (narrow) camera.setViewOffset(width, height, 0, height * (0.5 - narrowCentre(clearAbove)), width, height);
@@ -416,6 +439,7 @@ export function createEngineScene(
       camera.layers.set(0);
       renderer.autoClear = true;
     }
+    if (glow && engine.visible && (pulses.some((p) => p.visible) || flashes.some((f) => f.material.opacity > 0))) glow.render(camera);
     labels.parts.forEach((label, i) => {
       scratch.copy(drivetrain.labelPoints[i]!).applyMatrix4(drivetrain.group.matrixWorld);
       pin(label, xray > 0.75);
@@ -458,6 +482,7 @@ export function createEngineScene(
     };
   }
 
+  boxUv(engine, 1);
   setHeaders(state.mode);
   lightStudio(renderer, scene);
   applyTheme();

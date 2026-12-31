@@ -25,7 +25,10 @@ export function lightStudio(renderer: THREE.WebGLRenderer, scene: THREE.Scene): 
   });
 
   // Until the studio arrives (or if it never does) a sky-and-ground light keeps the paint readable.
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x404858, 0.55));
+  // It lights every layer, the X-ray's drivetrain drawn in its own pass included.
+  const fill = new THREE.HemisphereLight(0xffffff, 0x404858, 0.55);
+  fill.layers.enableAll();
+  scene.add(fill);
 
   new HDRLoader().load(
     STUDIO_HDRI,
