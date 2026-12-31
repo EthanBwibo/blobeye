@@ -67,7 +67,6 @@ Reference sites for feel: lusion.co and unseen.co (scrolling and motion), oryzo.
 
 **Known issues**
 
-- Audio uses the deprecated `ScriptProcessorNode`.
 - Fonts come from Google Fonts; offline the page falls back to system fonts.
 - The JS bundle is about 560 kB (140 kB gzipped), nearly all Three.js.
 
@@ -92,7 +91,9 @@ src/engine/model.ts     THE source of truth: cylinders, firing, pulse timing, ge
 src/engine/model.test.ts
 src/scene/engineScene.ts  builds and animates the Three.js drawing
 src/scene/camera.ts       camera keyframes, one per sheet, and the named sheet numbers
-src/audio/exhaust.ts      the synth
+src/audio/exhaust.ts      the synth: filter, volume and duck, fed the engine's state once a frame
+src/audio/exhaustVoice.ts the exhaust note itself, sample by sample (pure, tested)
+src/audio/synth.worklet.ts runs the voice on the browser's audio thread (an AudioWorklet)
 src/ui/controls.ts        dock buttons
 src/ui/readouts.ts        tachometer, firing strip, pulse timeline
 src/ui/scroll.ts          smooth scrolling (Lenis), a snap point per sheet, keyboard paging
@@ -131,7 +132,8 @@ scripts/issues.json     the same roadmap as data
 scripts/github-setup.mjs  creates labels, milestones and issues on GitHub
 scripts/bench.mjs         times a stage in headless Chrome on this machine's graphics card (docs/perf/README.md)
 scripts/census.mjs        counts a stage's draw calls by what they draw
-scripts/chrome.mjs        what those two share: a server for the build and a headless Chrome on the graphics card
+scripts/listen.mjs        checks the built site makes sound, in headless Chrome
+scripts/chrome.mjs        what those share: a server for the build and a headless Chrome on the graphics card
 ```
 
 ### How a frame works
@@ -139,7 +141,7 @@ scripts/chrome.mjs        what those two share: a server for the build and a hea
 1. `stepEngine` advances rpm and crank angle.
 2. `scene.render` positions pistons, rods, pulses and the camera from that state and the scroll position.
 3. `updateReadouts` updates the DOM readouts from the same state.
-4. Separately, the audio callback reads the same state to decide when to fire thumps.
+4. `synth.update` hands rpm, throttle and headers to the audio thread, where the AudioWorklet fires the thumps from them.
 
 Add a new behaviour by putting the numbers in `model.ts` first, testing them, then drawing and sounding them.
 
@@ -174,7 +176,7 @@ Add a new behaviour by putting the numbers in `model.ts` first, testing them, th
 
 ## What to do next, in order
 
-1. **Listen to it.** Run it, start the engine, hold rev, switch headers. Write down what sounds wrong, then tune `src/audio/exhaust.ts`.
+1. **Listen to it.** Run it, start the engine, hold rev, switch headers. Write down what sounds wrong, then tune `src/audio/exhaustVoice.ts` (the note) and `src/audio/exhaust.ts` (the filter and volume).
 2. Decide how to get the car body (licensed model or built in code). This gates all of milestone 2.
 3. Carry on down `docs/ROADMAP.md`.
 

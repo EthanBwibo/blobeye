@@ -21,15 +21,33 @@ export const fail = (why) => {
   throw new Error(why);
 };
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-const freePort = () =>
+/** Set by `usePorts`: the first of the ports to hand out, in order, instead of any free one. */
+let nextPort = 0;
+/** Serve and talk to Chrome on ports from `first` up, one after another, so a shared machine can keep each user to a range of its own. */
+export const usePorts = (first) => {
+  nextPort = first;
+};
+const tryPort = (port) =>
   new Promise((done, failed) => {
     const server = createServer();
     server.on('error', failed);
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(port, '127.0.0.1', () => {
       const { port } = server.address();
       server.close(() => done(port));
     });
   });
+async function freePort() {
+  if (!nextPort) return tryPort(0);
+  for (let tries = 0; tries < 20; tries++) {
+    const port = nextPort++;
+    try {
+      return await tryPort(port);
+    } catch {
+      /* taken: the next one */
+    }
+  }
+  fail(`No free port from ${nextPort - 20}`);
+}
 /** Ask `url` until it answers, and return the answer. */
 async function reach(url, seconds = 30) {
   for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(200)) {
@@ -89,7 +107,7 @@ export async function serve({ dist = join(ROOT, 'dist'), dev = false } = {}) {
 }
 
 /** The flags a Chrome of `width` by `height` is started with, profile and port aside. */
-export const chromeFlags = (width, height) => [...GPU_FLAGS, `--window-size=${width},${height}`, '--no-first-run', '--no-default-browser-check', '--mute-audio'];
+export const chromeFlags = (width, height) => [...GPU_FLAGS, `--window-size=${width},${height}`, '--no-first-run', '--no-default-browser-check', '--mute-audio', '--autoplay-policy=no-user-gesture-required'];
 
 /**
  * A headless Chrome on a new profile of its own, with its one page `width` by `height` at a pixel ratio of 1.

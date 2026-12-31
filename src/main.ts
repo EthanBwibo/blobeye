@@ -113,6 +113,8 @@ if (perf.bench) {
   playing = true;
   scroll.lock();
   document.body.classList.add('rally-on');
+  // With the sound on, as a player has it, so its cost is in the frame times. It plays only where the browser lets a page start sound by itself.
+  document.getElementById('sound')?.click();
   void import('./game/bench').then(({ runBench }) => runBench(bench, state, perfOverlay, perf.quality ?? undefined));
 }
 
