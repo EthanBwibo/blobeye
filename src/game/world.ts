@@ -1567,8 +1567,8 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
       uniforms.brightness!.value = Math.max(0.2, view.lamps);
     }
 
-    // The beams in the air, at night with the lamps on.
-    cones.visible = shafts && sky.dark && view.lamps >= 1;
+    // The beams in the air, at night with the lamps on. Not on the way in, where they would light the sheet.
+    cones.visible = shafts && sky.dark && view.lamps >= 1 && !revealing;
     if (cones.visible) {
       cones.position.set(at.x + ax * 2.2, view.lift + 0.66, at.y + ay * 2.2);
       cones.rotation.set(0, -at.heading, 0);
