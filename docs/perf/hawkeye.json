@@ -1,0 +1,598 @@
+{
+  "label": "hawkeye",
+  "date": "2026-12-31T05:22:02.975Z",
+  "commit": "944c426",
+  "builds": [
+    {
+      "name": "this",
+      "commit": "944c426"
+    },
+    {
+      "name": "v2",
+      "commit": "da2a856"
+    }
+  ],
+  "fresh": true,
+  "machine": {
+    "cpu": "AMD Ryzen 5 5625U with Radeon Graphics",
+    "os": "Windows 10.0.26300",
+    "chrome": "Chrome/159.0.8154.113"
+  },
+  "chromeFlags": [
+    "--headless=new",
+    "--use-angle=d3d11",
+    "--enable-gpu",
+    "--ignore-gpu-blocklist",
+    "--disable-gpu-vsync",
+    "--disable-frame-rate-limit",
+    "--window-size=1366,768",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--mute-audio",
+    "--autoplay-policy=no-user-gesture-required"
+  ],
+  "size": "1366x768",
+  "renderer": [
+    "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  ],
+  "summary": [
+    {
+      "build": "this",
+      "stage": "naivasha",
+      "light": "dusk",
+      "runs": 3,
+      "fps": {
+        "median": 278.28,
+        "min": 275,
+        "max": 281.57
+      },
+      "p50": {
+        "median": 3.4,
+        "min": 3.4,
+        "max": 3.5
+      },
+      "p95": {
+        "median": 5.1,
+        "min": 5.1,
+        "max": 5.2
+      },
+      "p99": {
+        "median": 6.6,
+        "min": 6.5,
+        "max": 6.6
+      },
+      "worst": {
+        "median": 12.8,
+        "min": 12.6,
+        "max": 16.8
+      },
+      "calls": {
+        "median": 108,
+        "min": 108,
+        "max": 108
+      },
+      "mostCalls": {
+        "median": 147,
+        "min": 147,
+        "max": 147
+      },
+      "triangles": {
+        "median": 137103,
+        "min": 137078,
+        "max": 137106
+      },
+      "time": {
+        "median": 75.13,
+        "min": 75.125,
+        "max": 75.125
+      },
+      "size": "1366x768",
+      "quality": "standard",
+      "viewport": "1366x768",
+      "pixelRatio": 1
+    },
+    {
+      "build": "this",
+      "stage": "naivasha",
+      "light": "night",
+      "runs": 3,
+      "fps": {
+        "median": 273.26,
+        "min": 270.56,
+        "max": 274.04
+      },
+      "p50": {
+        "median": 3.5,
+        "min": 3.5,
+        "max": 3.5
+      },
+      "p95": {
+        "median": 5.3,
+        "min": 5.2,
+        "max": 5.3
+      },
+      "p99": {
+        "median": 6.6,
+        "min": 6.6,
+        "max": 6.6
+      },
+      "worst": {
+        "median": 11.9,
+        "min": 10.3,
+        "max": 13.9
+      },
+      "calls": {
+        "median": 108,
+        "min": 108,
+        "max": 108
+      },
+      "mostCalls": {
+        "median": 147,
+        "min": 147,
+        "max": 147
+      },
+      "triangles": {
+        "median": 137081,
+        "min": 137051,
+        "max": 137098
+      },
+      "time": {
+        "median": 75.13,
+        "min": 75.125,
+        "max": 75.125
+      },
+      "size": "1366x768",
+      "quality": "standard",
+      "viewport": "1366x768",
+      "pixelRatio": 1
+    },
+    {
+      "build": "v2",
+      "stage": "naivasha",
+      "light": "dusk",
+      "runs": 3,
+      "fps": {
+        "median": 292.47,
+        "min": 291.73,
+        "max": 295.18
+      },
+      "p50": {
+        "median": 3.2,
+        "min": 3.2,
+        "max": 3.3
+      },
+      "p95": {
+        "median": 5,
+        "min": 5,
+        "max": 5
+      },
+      "p99": {
+        "median": 6.4,
+        "min": 6.3,
+        "max": 6.4
+      },
+      "worst": {
+        "median": 11.9,
+        "min": 11.8,
+        "max": 13.1
+      },
+      "calls": {
+        "median": 108,
+        "min": 108,
+        "max": 108
+      },
+      "mostCalls": {
+        "median": 147,
+        "min": 147,
+        "max": 147
+      },
+      "triangles": {
+        "median": 137066,
+        "min": 137053,
+        "max": 137073
+      },
+      "time": {
+        "median": 75.13,
+        "min": 75.125,
+        "max": 75.125
+      },
+      "size": "1366x768",
+      "quality": "standard",
+      "viewport": "1366x768",
+      "pixelRatio": 1
+    },
+    {
+      "build": "v2",
+      "stage": "naivasha",
+      "light": "night",
+      "runs": 3,
+      "fps": {
+        "median": 295.95,
+        "min": 293.04,
+        "max": 297.34
+      },
+      "p50": {
+        "median": 3.2,
+        "min": 3.2,
+        "max": 3.2
+      },
+      "p95": {
+        "median": 5,
+        "min": 5,
+        "max": 5
+      },
+      "p99": {
+        "median": 6.4,
+        "min": 6.2,
+        "max": 6.5
+      },
+      "worst": {
+        "median": 13,
+        "min": 12.1,
+        "max": 15.4
+      },
+      "calls": {
+        "median": 108,
+        "min": 108,
+        "max": 108
+      },
+      "mostCalls": {
+        "median": 147,
+        "min": 147,
+        "max": 147
+      },
+      "triangles": {
+        "median": 137066,
+        "min": 137065,
+        "max": 137066
+      },
+      "time": {
+        "median": 75.13,
+        "min": 75.125,
+        "max": 75.125
+      },
+      "size": "1366x768",
+      "quality": "standard",
+      "viewport": "1366x768",
+      "pixelRatio": 1
+    }
+  ],
+  "runs": [
+    {
+      "run": 1,
+      "build": "this",
+      "stage": "naivasha",
+      "light": "dusk",
+      "time": 75.125,
+      "penalty": 10,
+      "frames": 17907,
+      "seconds": 65.117,
+      "fps": 275,
+      "p50": 3.5,
+      "p95": 5.2,
+      "p99": 6.6,
+      "worst": 12.8,
+      "worstAt": 42.7,
+      "calls": 108,
+      "triangles": 137106,
+      "mostCalls": 147,
+      "mostTriangles": 141122,
+      "width": 1366,
+      "height": 768,
+      "quality": "standard",
+      "scale": 1,
+      "viewport": "1366x768",
+      "pixelRatio": 1,
+      "renderer": "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    },
+    {
+      "run": 1,
+      "build": "v2",
+      "stage": "naivasha",
+      "light": "dusk",
+      "time": 75.125,
+      "penalty": 10,
+      "frames": 19045,
+      "seconds": 65.117,
+      "fps": 292.47,
+      "p50": 3.2,
+      "p95": 5,
+      "p99": 6.4,
+      "worst": 11.8,
+      "worstAt": 65.9,
+      "calls": 108,
+      "triangles": 137053,
+      "mostCalls": 147,
+      "mostTriangles": 141122,
+      "width": 1366,
+      "height": 768,
+      "quality": "standard",
+      "scale": 1,
+      "viewport": "1366x768",
+      "pixelRatio": 1,
+      "renderer": "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    },
+    {
+      "run": 1,
+      "build": "this",
+      "stage": "naivasha",
+      "light": "night",
+      "time": 75.125,
+      "penalty": 10,
+      "frames": 17794,
+      "seconds": 65.118,
+      "fps": 273.26,
+      "p50": 3.5,
+      "p95": 5.3,
+      "p99": 6.6,
+      "worst": 13.9,
+      "worstAt": 66,
+      "calls": 108,
+      "triangles": 137051,
+      "mostCalls": 147,
+      "mostTriangles": 141122,
+      "width": 1366,
+      "height": 768,
+      "quality": "standard",
+      "scale": 1,
+      "viewport": "1366x768",
+      "pixelRatio": 1,
+      "renderer": "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    },
+    {
+      "run": 1,
+      "build": "v2",
+      "stage": "naivasha",
+      "light": "night",
+      "time": 75.125,
+      "penalty": 10,
+      "frames": 19271,
+      "seconds": 65.117,
+      "fps": 295.95,
+      "p50": 3.2,
+      "p95": 5,
+      "p99": 6.2,
+      "worst": 15.4,
+      "worstAt": 73.6,
+      "calls": 108,
+      "triangles": 137066,
+      "mostCalls": 147,
+      "mostTriangles": 141122,
+      "width": 1366,
+      "height": 768,
+      "quality": "standard",
+      "scale": 1,
+      "viewport": "1366x768",
+      "pixelRatio": 1,
+      "renderer": "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    },
+    {
+      "run": 2,
+      "build": "v2",
+      "stage": "naivasha",
+      "light": "dusk",
+      "time": 75.125,
+      "penalty": 10,
+      "frames": 19222,
+      "seconds": 65.119,
+      "fps": 295.18,
+      "p50": 3.2,
+      "p95": 5,
+      "p99": 6.3,
+      "worst": 13.1,
+      "worstAt": 66.3,
+      "calls": 108,
+      "triangles": 137066,
+      "mostCalls": 147,
+      "mostTriangles": 141122,
+      "width": 1366,
+      "height": 768,
+      "quality": "standard",
+      "scale": 1,
+      "viewport": "1366x768",
+      "pixelRatio": 1,
+      "renderer": "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    },
+    {
+      "run": 2,
+      "build": "this",
+      "stage": "naivasha",
+      "light": "dusk",
+      "time": 75.125,
+      "penalty": 10,
+      "frames": 18121,
+      "seconds": 65.117,
+      "fps": 278.28,
+      "p50": 3.4,
+      "p95": 5.1,
+      "p99": 6.5,
+      "worst": 16.8,
+      "worstAt": 66.2,
+      "calls": 108,
+      "triangles": 137103,
+      "mostCalls": 147,
+      "mostTriangles": 141122,
+      "width": 1366,
+      "height": 768,
+      "quality": "standard",
+      "scale": 1,
+      "viewport": "1366x768",
+      "pixelRatio": 1,
+      "renderer": "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    },
+    {
+      "run": 2,
+      "build": "v2",
+      "stage": "naivasha",
+      "light": "night",
+      "time": 75.125,
+      "penalty": 10,
+      "frames": 19362,
+      "seconds": 65.117,
+      "fps": 297.34,
+      "p50": 3.2,
+      "p95": 5,
+      "p99": 6.5,
+      "worst": 12.1,
+      "worstAt": 66.3,
+      "calls": 108,
+      "triangles": 137066,
+      "mostCalls": 147,
+      "mostTriangles": 141122,
+      "width": 1366,
+      "height": 768,
+      "quality": "standard",
+      "scale": 1,
+      "viewport": "1366x768",
+      "pixelRatio": 1,
+      "renderer": "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    },
+    {
+      "run": 2,
+      "build": "this",
+      "stage": "naivasha",
+      "light": "night",
+      "time": 75.125,
+      "penalty": 10,
+      "frames": 17618,
+      "seconds": 65.117,
+      "fps": 270.56,
+      "p50": 3.5,
+      "p95": 5.3,
+      "p99": 6.6,
+      "worst": 10.3,
+      "worstAt": 51.7,
+      "calls": 108,
+      "triangles": 137081,
+      "mostCalls": 147,
+      "mostTriangles": 141122,
+      "width": 1366,
+      "height": 768,
+      "quality": "standard",
+      "scale": 1,
+      "viewport": "1366x768",
+      "pixelRatio": 1,
+      "renderer": "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    },
+    {
+      "run": 3,
+      "build": "this",
+      "stage": "naivasha",
+      "light": "dusk",
+      "time": 75.125,
+      "penalty": 10,
+      "frames": 18335,
+      "seconds": 65.116,
+      "fps": 281.57,
+      "p50": 3.4,
+      "p95": 5.1,
+      "p99": 6.6,
+      "worst": 12.6,
+      "worstAt": 59.9,
+      "calls": 108,
+      "triangles": 137078,
+      "mostCalls": 147,
+      "mostTriangles": 141122,
+      "width": 1366,
+      "height": 768,
+      "quality": "standard",
+      "scale": 1,
+      "viewport": "1366x768",
+      "pixelRatio": 1,
+      "renderer": "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    },
+    {
+      "run": 3,
+      "build": "v2",
+      "stage": "naivasha",
+      "light": "dusk",
+      "time": 75.125,
+      "penalty": 10,
+      "frames": 18997,
+      "seconds": 65.119,
+      "fps": 291.73,
+      "p50": 3.3,
+      "p95": 5,
+      "p99": 6.4,
+      "worst": 11.9,
+      "worstAt": 59.8,
+      "calls": 108,
+      "triangles": 137073,
+      "mostCalls": 147,
+      "mostTriangles": 141122,
+      "width": 1366,
+      "height": 768,
+      "quality": "standard",
+      "scale": 1,
+      "viewport": "1366x768",
+      "pixelRatio": 1,
+      "renderer": "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    },
+    {
+      "run": 3,
+      "build": "this",
+      "stage": "naivasha",
+      "light": "night",
+      "time": 75.125,
+      "penalty": 10,
+      "frames": 17845,
+      "seconds": 65.118,
+      "fps": 274.04,
+      "p50": 3.5,
+      "p95": 5.2,
+      "p99": 6.6,
+      "worst": 11.9,
+      "worstAt": 60.8,
+      "calls": 108,
+      "triangles": 137098,
+      "mostCalls": 147,
+      "mostTriangles": 141122,
+      "width": 1366,
+      "height": 768,
+      "quality": "standard",
+      "scale": 1,
+      "viewport": "1366x768",
+      "pixelRatio": 1,
+      "renderer": "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    },
+    {
+      "run": 3,
+      "build": "v2",
+      "stage": "naivasha",
+      "light": "night",
+      "time": 75.125,
+      "penalty": 10,
+      "frames": 19082,
+      "seconds": 65.118,
+      "fps": 293.04,
+      "p50": 3.2,
+      "p95": 5,
+      "p99": 6.4,
+      "worst": 13,
+      "worstAt": 73.4,
+      "calls": 108,
+      "triangles": 137065,
+      "mostCalls": 147,
+      "mostTriangles": 141122,
+      "width": 1366,
+      "height": 768,
+      "quality": "standard",
+      "scale": 1,
+      "viewport": "1366x768",
+      "pixelRatio": 1,
+      "renderer": "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    }
+  ]
+}

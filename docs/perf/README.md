@@ -185,3 +185,16 @@ The road's sound is a second processor on the audio thread, fed from the game on
 | night | before, silent (`afc8ab6`) | 286 (271 to 308) | 5.3 | |
 
 Against the exhaust alone the tyres and wind cost nothing that shows: faster in 5 pairs, slower in 5, all within 8%. Against the silent build before the worklet, this set ran quieter than the one above, and the sound on cost a little: slower in 9 of 10 pairs, by 1 to 13%, a median of about 2% at dusk and 6% at night. That is the price of playing sound at all in this headless Chrome, not of the road's part of it. The old synth could not be timed playing (a benchmark could not start it), so how it compared on the main thread is not measured.
+
+### Two fronts (issue 19)
+
+The car carries the Blobeye and the Hawkeye noses and joins the one it wears into the body's draws. The solid car is still 65 draws in the game with the Blobeye and 64 with the Hawkeye (Naivasha at dusk, the census with the front set on the device first), as on `v2`. The unworn nose adds about 50 objects to each car's scene graph: about 10 µs a frame more to update, timed in Node.
+
+The game, with `node scripts/bench.mjs --runs 3 --against v2 --fresh --label hawkeye --port 4341`, this build at commit `944c426`. Kept in [`hawkeye.json`](hawkeye.json).
+
+| case | fps, v2 | fps, this | p95 ms, v2 | p95 ms, this |
+| --- | --- | --- | --- | --- |
+| Naivasha dusk | 292 (292-295) | 278 (275-282) | 5.0 | 5.1 |
+| Naivasha night | 296 (293-297) | 273 (271-274) | 5.0 | 5.3 |
+
+The same script timing `v2` against itself (no change at all) gave "this" 285 and 286 fps against 298 and 299: the build timed as "this" comes out about 4.5% slower on this machine whichever it is. Allowing for that, the switch costs at most a few percent, and the draws and triangles are the same.
