@@ -15,6 +15,7 @@ Reference sites for feel: lusion.co and unseen.co (scrolling and motion), oryzo.
 **Working**
 
 - Ten sheets, on a laptop and on a phone alike. The engine chapter: five sheets, scroll-driven camera, live firing order, exhaust pulses, hold-to-rev, header switch, light and dark themes.
+- **Two fronts.** Sheet 1 has a Front switch, Blobeye or Hawkeye (the June 2005 facelift), kept on the device (`src/car/front.ts`; the buttons in `src/ui/frontSwitch.ts`). The car carries both noses, each joined into its own group under `front`, and shows one (`setFront` in `src/scene/carScene.ts`). Every car made follows the choice, the game's own car and ghost included, held weakly so a dropped stage is not kept. The Hawkeye's lamps, three-part grille and STI bumper are drawn by eye (`HAWKEYE` in `src/car/model.ts`); what they show is sourced in `docs/FACTS.md`. The bonnet is shared, so the Hawkeye's new bonnet line and lower scoop opening are not drawn.
 - The X-ray sheet (sheet 2), on screens wider than 760px only: the paint drains out of the body, leaving a line drawing, and a simplified drivetrain shows in gold with its six parts named.
 - The rally timeline (sheet 8) and the 2004 specs table (sheet 9), on screens wider than 760px only. Every entry and figure is in `docs/FACTS.md` with its source.
 - The Safari stage on sheet 10, the last thing on the page: a time trial in 3D, seen from a chase camera behind the car, with a 3-2-1 start. Three gravel stages of about a minute each, picked on the start and finish panels: Naivasha, Hell's Gate (narrow, rocky, tight, with a hairpin before the finish) and Roysambu (fast and open, three crests and a herd of zebra). Arrow keys or WASD, Space for the handbrake, dust, a clock, and a top ten for each stage (name and time).
@@ -97,6 +98,8 @@ src/audio/exhaustVoice.ts the exhaust note itself, sample by sample (pure, teste
 src/audio/roadVoice.ts    the tyres and the wind on a stage, sample by sample (pure, tested)
 src/audio/synth.worklet.ts runs the voices on the browser's audio thread (an AudioWorklet)
 src/ui/controls.ts        dock buttons
+src/ui/frontSwitch.ts     the Blobeye / Hawkeye switch on sheet 1
+src/car/front.ts          which front the cars wear, kept on the device (tested)
 src/ui/readouts.ts        tachometer, firing strip, pulse timeline
 src/ui/scroll.ts          smooth scrolling (Lenis), a snap point per sheet, keyboard paging
 src/ui/sheets.ts          which sheets are on the page at this width, and the scroll position in sheets (pure, tested)
@@ -187,7 +190,7 @@ Add a new behaviour by putting the numbers in `model.ts` first, testing them, th
 
 | Decision | Why |
 | --- | --- |
-| Blobeye as the hero car | It carries the 2003-era rally story; Hawkeye can be a later toggle. |
+| Blobeye as the hero car | It carries the 2003-era rally story. The Hawkeye is a switch on sheet 1, off at first. |
 | Blueprint style, not photoreal | Makes a stylised model look deliberate, and loads fast. |
 | Vite + TypeScript + Three.js, no React | The page is one canvas and a few panels; a framework adds weight without paying for itself. Revisit if the UI grows. |
 | Sound synthesised, not sampled | No licensing questions, and it stays in step with the drawing. |

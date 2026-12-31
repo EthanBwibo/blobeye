@@ -3,7 +3,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import {
   BELT,
   CABIN,
+  HAWKEYE,
   HEADLAMP_OUTLINE,
+  contains,
   TAIL_LAMP_OUTLINE,
   frontAngle,
   PARTS,
@@ -25,6 +27,7 @@ import {
   type Pair,
   type Point,
 } from '../car/model';
+import { currentFront, onFront, type Front } from '../car/front';
 import { PLATES, PLATE_WORD } from '../car/plates';
 import { boxUv, finish } from './surfaces';
 
@@ -70,9 +73,21 @@ export interface Car {
   setAir(below: number): void;
   /** Turn the front wheels by this angle in radians. Positive steers to the car's right. */
   setSteer(angle: number): void;
+  /** Show this front. Every car follows `chooseFront` by itself; this is for one car alone. */
+  setFront(front: Front): void;
   /** Re-read the colours. `token` turns a CSS custom property name into a colour. */
   applyTheme(token: (name: string) => THREE.Color): void;
 }
+
+/** Every car made, held weakly, so a choice of front reaches each one still drawn, the game's included. */
+const cars = new Set<WeakRef<Car>>();
+onFront((front) => {
+  for (const ref of cars) {
+    const car = ref.deref();
+    if (car) car.setFront(front);
+    else cars.delete(ref);
+  }
+});
 
 const SIDES = [1, -1] as const;
 /** How wide a window's frame is: along the car at each end of the pane, and round the body above and below it (in places round the ring). */
@@ -920,8 +935,8 @@ export function createCar(): Car {
     return corners.flatMap((c, i) => edge(c, corners[(i + 1) % 4]!));
   };
 
-  /** A shape traced in the front (end = 1) or rear (end = -1) view, laid on the car's left. Mirror it with `onSide`. */
-  const traced = (end: 1 | -1, outline: readonly Pair[]): Pair[] => outline.map(([x, y]) => [frontAngle(end, x, y), y] as const);
+  /** A shape traced in the front (end = 1) or rear (end = -1) view, laid on the car's left (positive x). Mirror it with `onSide`. */
+  const traced = (end: 1 | -1, outline: readonly Pair[]): Pair[] => outline.map(([x, y]) => [Math.sign(x) * frontAngle(end, Math.abs(x), y), y] as const);
   /** A rounded shape in the front or rear view, laid on the car's left: its middle, half its width and height. */
   const spot = (end: 1 | -1, x: number, y: number, halfWidth: number, halfHeight = halfWidth, power = 2): Pair[] => {
     // How many degrees round the corner one unit across the view is, here: the shape stays round as seen from ahead.
@@ -935,65 +950,124 @@ export function createCar(): Car {
     add(sheet([[...outline, outline[0]!].map(([d, y]) => place(d, y, out)), [...inner, inner[0]!].map(([d, y]) => place(d, y, out))]), material);
   };
 
-  // --- Nose: headlamps traced from the front view (a dark housing set in under a clear domed lens, a chrome bowl,
-  // a main-beam reflector, a projector and an amber reflector), grille, lower intake, fog covers, chin and bumper line
-  const { headlamp, grille, intake, fogCover } = PARTS;
-  const headOutline = traced(1, HEADLAMP_OUTLINE);
-  const [main, projector] = headlamp.lamps;
-  const { reflector } = headlamp;
-  const head = {
-    main: spot(1, main[0], main[1], main[2]),
-    mainSurround: spot(1, main[0], main[1], main[2] * 1.15),
-    bulb: spot(1, main[0], main[1], main[2] * 0.28),
-    projector: spot(1, projector[0], projector[1], projector[2]),
-    projectorSurround: spot(1, projector[0], projector[1], projector[2] * 1.15),
-    projectorLens: spot(1, projector[0], projector[1], projector[2] * headlamp.projector),
-    reflector: spot(1, reflector.x, reflector.y, reflector.halfWidth, reflector.halfHeight, 3),
-  };
-  for (const side of SIDES) {
-    const lens = onSide(headOutline, side);
-    const at = (shape: Pair[]) => onSide(shape, side);
-    // The housing: a dark rim set slightly in under the lens's edge, and inside it a chrome bowl
-    band(lens, 0.88, nose, mat.dark, 0.2);
-    fill(shrink(lens, 0.88), nose, mat.chrome, 0.2, false, -0.14);
-    // The main beam: a dark surround, a deep chrome reflector, and the bulb's cap in its middle
-    fill(at(head.mainSurround), nose, mat.dark, 0.24, false);
-    fill(at(head.main), nose, mat.chrome, 0.3, false, -0.25);
-    fill(at(head.bulb), nose, mat.metal, 0.1, false, 0.28);
-    // The projector: a shallow chrome ring round a small domed lens of dark glass
-    fill(at(head.projectorSurround), nose, mat.dark, 0.24, false);
-    fill(at(head.projector), nose, mat.chrome, 0.3, false, -0.12);
-    fill(at(head.projectorLens), nose, mat.projector, 0.22, true, 0.4);
-    fill(at(head.reflector), nose, mat.gold, 0.28);
-    // The clear lens over it all, on the traced outline, domed so the studio's lights slide across it
-    fill(lens, nose, mat.lens, 0.62, true, 0.4);
-
-    // Fog lamp cover: a round cover set in a dark recess at the corner of the bumper
-    fill(blob(side * fogCover.angle, fogCover.y, fogCover.radius, fogCover.radius), nose, mat.dark);
-    fill(blob(side * fogCover.angle, fogCover.y, fogCover.radius * 0.7, fogCover.radius * 0.7), nose, mat.paint, 0.38);
+  // --- Nose: two fronts, the Blobeye and the Hawkeye, one shown at a time (`setFront`). Each is a group of its own,
+  // joined on its own, so either front is drawn a material at a time. The seam, chin and plate are shared.
+  type Lamp = readonly [x: number, y: number, radius: number];
+  interface Headlamp {
+    /** Traced in the front view, for the lamp on the car's left. */
+    outline: readonly Pair[];
+    /** The main beam (a chrome reflector round a bulb) and the projector, as [x, height, radius] in the front view. */
+    lamps: readonly [main: Lamp, projector: Lamp];
+    /** The projector's own small lens, as a share of its lamp's radius. */
+    projector: number;
+    reflector: { x: number; y: number; halfWidth: number; halfHeight: number };
   }
-  fill(trapezoid(grille.topHalf, grille.top, grille.bottomHalf, grille.bottom), nose, mat.dark);
-  const grilleMid = (grille.top + grille.bottom) / 2;
-  fill(trapezoid(grille.topHalf - 2.2, grilleMid + 0.22, grille.topHalf - 2.8, grilleMid - 0.22), nose, mat.paint, 0.4, false);
-  fill(trapezoid(intake.topHalf, intake.top, intake.bottomHalf, intake.bottom), nose, mat.dark);
-  // The intake is filled with a diamond mesh: two sets of slanting lines, cut to the opening less a small margin
-  {
-    const { cell, margin } = intake.mesh;
-    const halfAt = (y: number) => mix(intake.bottomHalf, intake.topHalf, (y - intake.bottom) / (intake.top - intake.bottom)) - margin.across;
-    const inside = (d: number, y: number) => y > intake.bottom + margin.up && y < intake.top - margin.up && Math.abs(d) < halfAt(y);
+  /** A headlamp on each side: a dark housing set in under a clear domed lens, a chrome bowl, the main beam, the projector and an amber reflector. */
+  const headlamps = ({ outline, lamps: [main, projector], projector: lensShare, reflector }: Headlamp): void => {
+    const headOutline = traced(1, outline);
+    const head = {
+      main: spot(1, main[0], main[1], main[2]),
+      mainSurround: spot(1, main[0], main[1], main[2] * 1.15),
+      bulb: spot(1, main[0], main[1], main[2] * 0.28),
+      projector: spot(1, projector[0], projector[1], projector[2]),
+      projectorSurround: spot(1, projector[0], projector[1], projector[2] * 1.15),
+      projectorLens: spot(1, projector[0], projector[1], projector[2] * lensShare),
+      reflector: spot(1, reflector.x, reflector.y, reflector.halfWidth, reflector.halfHeight, 3),
+    };
+    for (const side of SIDES) {
+      const lens = onSide(headOutline, side);
+      const at = (shape: Pair[]) => onSide(shape, side);
+      // The housing: a dark rim set slightly in under the lens's edge, and inside it a chrome bowl
+      band(lens, 0.88, nose, mat.dark, 0.2);
+      fill(shrink(lens, 0.88), nose, mat.chrome, 0.2, false, -0.14);
+      // The main beam: a dark surround, a deep chrome reflector, and the bulb's cap in its middle
+      fill(at(head.mainSurround), nose, mat.dark, 0.24, false);
+      fill(at(head.main), nose, mat.chrome, 0.3, false, -0.25);
+      fill(at(head.bulb), nose, mat.metal, 0.1, false, 0.28);
+      // The projector: a shallow chrome ring round a small domed lens of dark glass
+      fill(at(head.projectorSurround), nose, mat.dark, 0.24, false);
+      fill(at(head.projector), nose, mat.chrome, 0.3, false, -0.12);
+      fill(at(head.projectorLens), nose, mat.projector, 0.22, true, 0.4);
+      fill(at(head.reflector), nose, mat.gold, 0.28);
+      // The clear lens over it all, on the traced outline, domed so the studio's lights slide across it
+      fill(lens, nose, mat.lens, 0.62, true, 0.4);
+    }
+  };
+  /**
+   * A diamond wire mesh across an opening on the nose: two sets of slanting lines, each diamond `cell` wide
+   * (degrees) and tall, kept where `inside` says, between `bottom` and `top` and within `half` degrees of the middle.
+   */
+  const diamonds = (inside: (d: number, y: number) => boolean, bottom: number, top: number, half: number, cell: { width: number; height: number }): void => {
     const slope = cell.height / cell.width;
     const wires: THREE.Vector3[] = [];
     for (const lean of [1, -1]) {
-      for (let c = intake.bottom - slope * intake.topHalf; c < intake.top + slope * intake.topHalf; c += cell.height) {
+      for (let c = bottom - slope * half; c < top + slope * half; c += cell.height) {
         // Walk along the wire in small steps, keeping the pieces inside the opening
-        for (let d = -intake.topHalf; d < intake.topHalf; d += 0.5) {
+        for (let d = -half; d < half; d += 0.5) {
           const [y0, y1] = [c + lean * slope * d, c + lean * slope * (d + 0.5)];
           if (inside(d, y0) && inside(d + 0.5, y1)) wires.push(nose(d, y0, 0.36), nose(d + 0.5, y1, 0.36));
         }
       }
     }
     car.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wires), mat.mesh));
-  }
+  };
+  /** A dark opening filled with mesh, from its outline in degrees and height, kept `margin` (a share) inside its edge. */
+  const meshed = (outline: Pair[], cell: { width: number; height: number }, margin = 0.88): void => {
+    fill(outline, nose, mat.dark);
+    const wires = shrink(outline, margin);
+    const ys = outline.map(([, y]) => y);
+    const half = Math.max(...outline.map(([d]) => Math.abs(d)));
+    diamonds((d, y) => contains(wires, d, y), Math.min(...ys), Math.max(...ys), half, cell);
+  };
+  /** Draws a front into `car`, then moves what it drew into a group of its own, under `front`. */
+  const front = new THREE.Group();
+  front.name = 'front';
+  car.add(front);
+  const build = (name: Front, draw: () => void): THREE.Group => {
+    const from = car.children.length;
+    draw();
+    const group = new THREE.Group();
+    group.name = name;
+    group.add(...car.children.slice(from));
+    front.add(group);
+    return group;
+  };
+  const { grille, intake, fogCover } = PARTS;
+  const fronts: Record<Front, THREE.Group> = {
+    // Traced from drawing A: a trapezoid grille with a painted bar, a meshed lower intake and round fog lamp covers
+    blobeye: build('blobeye', () => {
+      headlamps({ outline: HEADLAMP_OUTLINE, ...PARTS.headlamp });
+      for (const side of SIDES) {
+        // Fog lamp cover: a round cover set in a dark recess at the corner of the bumper
+        fill(blob(side * fogCover.angle, fogCover.y, fogCover.radius, fogCover.radius), nose, mat.dark);
+        fill(blob(side * fogCover.angle, fogCover.y, fogCover.radius * 0.7, fogCover.radius * 0.7), nose, mat.paint, 0.38);
+      }
+      fill(trapezoid(grille.topHalf, grille.top, grille.bottomHalf, grille.bottom), nose, mat.dark);
+      const grilleMid = (grille.top + grille.bottom) / 2;
+      fill(trapezoid(grille.topHalf - 2.2, grilleMid + 0.22, grille.topHalf - 2.8, grilleMid - 0.22), nose, mat.paint, 0.4, false);
+      fill(trapezoid(intake.topHalf, intake.top, intake.bottomHalf, intake.bottom), nose, mat.dark);
+      const { cell, margin } = intake.mesh;
+      const halfAt = (y: number) => mix(intake.bottomHalf, intake.topHalf, (y - intake.bottom) / (intake.top - intake.bottom)) - margin.across;
+      diamonds((d, y) => y > intake.bottom + margin.up && y < intake.top - margin.up && Math.abs(d) < halfAt(y), intake.bottom, intake.top, intake.topHalf, cell);
+    }),
+    // Drawn by eye: the spread wings grille in three meshed parts, sharper lamps, and the STI bumper's side grilles
+    hawkeye: build('hawkeye', () => {
+      const { headlamp, grille: wings, intake: lower, sideGrille } = HAWKEYE;
+      headlamps(headlamp);
+      const { cell } = intake.mesh;
+      const fine = { width: cell.width * 0.6, height: cell.height * 0.6 };
+      meshed(traced(1, wings.middle), fine);
+      for (const side of SIDES) {
+        meshed(onSide(traced(1, wings.wing), side), fine);
+        meshed(onSide([...sideGrille], side), cell);
+      }
+      meshed(trapezoid(lower.topHalf, lower.top, lower.bottomHalf, lower.bottom), cell, 0.94);
+    }),
+  };
+  const setFront = (chosen: Front): void => {
+    for (const [name, group] of Object.entries(fronts)) group.visible = name === chosen;
+  };
+  setFront(currentFront());
   // The seam between the bumper and the wings, running back to each front arch
   line(sweep(nose, -69, 69, 12.3));
   // Chin: a lip round the bottom of the bumper
@@ -1099,7 +1173,7 @@ export function createCar(): Car {
   };
   boxUv(car, 1);
   // Solid, the car is drawn a material at a time for each part that moves by itself: the body, the bonnet and each wheel.
-  const joins = [car, bonnet, ...hubs.map(([hub]) => hub)].map(joinParts);
+  const joins = [car, bonnet, ...Object.values(fronts), ...hubs.map(([hub]) => hub)].map(joinParts);
 
   let shown = 1;
   /** The plates go with the car when it fades, and with its colour when that drains. */
@@ -1148,5 +1222,7 @@ export function createCar(): Car {
     for (const [wheel, side] of steered) wheel.rotation.y = (side * Math.PI) / 2 - angle;
   };
 
-  return { group: car, setBonnet, setOpacity, setXray, setRoll, setAir, setSteer, applyTheme };
+  const made: Car = { group: car, setBonnet, setOpacity, setXray, setRoll, setAir, setSteer, setFront, applyTheme };
+  cars.add(new WeakRef(made));
+  return made;
 }
