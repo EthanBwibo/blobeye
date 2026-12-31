@@ -149,6 +149,28 @@ The game, with `node scripts/bench.mjs --runs 5 --against afc8ab6 --fresh --labe
 
 A frame costs about 0.1 ms more at dusk and 0.2 ms more at night: the car's lit materials, on the main thread as much as on the graphics card. The site's own page, timed with a script of its own in headless Chrome at 1366x768, dark theme, 8 s on each sheet, three rounds taking turns: the engine sheet went from 431-455 fps (median frame 2.2 ms) to 352-376 fps (2.6-2.7 ms), and the X-ray sheet from 318-323 fps (3.0-3.1 ms) to 301-312 fps (3.1-3.3 ms). Against a build without the glow (2.4-2.5 ms), about 0.25 ms of that is the metal and 0.15 ms the glow.
 
+## The stage lit: sun, sky, grain, grade and glow
+
+Units 1 and 2 of the stage's light (`src/game/post.ts`, `src/game/light.ts`, `src/game/world.ts`) light the ground, road and stage with the sun and their own sky, and draw the picture through a glow, sun shafts and a grade. Timed with `node scripts/bench.mjs --runs 5 --against afc8ab6 --fresh --label stage-light`, and again with `--quality lite`: this build and the commit before the light, 5 runs of each case, taking turns, each in a fresh Chrome, on the laptop of the baseline. The bench's car has its lights off, so the beams and the lamps' glow are not in it; the sun shafts at dusk and the ford's reflection are. Kept in [`stage-light.json`](stage-light.json) and [`stage-light-lite.json`](stage-light-lite.json).
+
+| Naivasha, standard | build | fps, median (range) | p95 ms, median (range) | p99 ms | draw calls |
+| --- | --- | --- | --- | --- | --- |
+| dusk | lit | 137 (123 to 152) | 10.2 (9.7 to 11.4) | 13.2 | 134 |
+| dusk | before | 255 (223 to 299) | 5.4 (4.9 to 6.3) | 6.5 | 108 |
+| night | lit | 143 (136 to 160) | 9.9 (9.4 to 10.4) | 12.5 | 133 |
+| night | before | 252 (225 to 285) | 5.8 (5.1 to 6.1) | 7.0 | 108 |
+
+| Naivasha, lite (1161x652) | build | fps, median (range) | p95 ms, median (range) | p99 ms | draw calls |
+| --- | --- | --- | --- | --- | --- |
+| dusk | lit | 251 (229 to 257) | 6.5 (6.4 to 7.1) | 7.6 | 109 |
+| dusk | before | 366 (347 to 371) | 4.0 (3.9 to 4.2) | 5.1 | 108 |
+| night | lit | 251 (245 to 254) | 6.4 (6.4 to 6.4) | 7.5 | 109 |
+| night | before | 356 (335 to 365) | 4.1 (4.0 to 4.4) | 5.2 | 108 |
+
+The light costs about 3.4 ms a frame on standard and 1.2 ms on lite, on this laptop at a pixel ratio of 1. Lite draws the same number of times as before, so its cost is the pixels: the ground's grain and the sky's light in every pixel, and one more pass for the grade. Standard adds the edge smoothing into a picture of half floats, the glow's ten small passes, the shafts, the sun's shadow and, near the ford, the scene drawn again from under the water at a quarter of the size. The p99 on standard, 13.2 ms, is inside the 16.7 ms of a 60 Hz frame; a screen at 125% or 150% draws more pixels than this, and the automatic resolution is what holds it there.
+
+In these runs every fresh Chrome had one frame of 120 to 600 ms at 8.6 to 10 s: shaders being built the first time the animals came into view and the picture's steps were first drawn, which `compile` had not done for things hidden at the start. Commits `d4ddd71` and `500444c` build them all before the run and draw the water's reflection once, and in one fresh Chrome of each case after it the slowest frame was 38 ms at dusk and 16 ms at night, at 161 and 165 fps. Kept in [`stall-check.json`](stall-check.json).
+
 ## How this differs from a visitor's screen
 
 - Headless Chrome draws at a pixel ratio of 1. A laptop set to 125% or 150% draws more pixels: the stage goes up to 1.5.
