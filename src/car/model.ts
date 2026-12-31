@@ -209,6 +209,47 @@ export const HEADLAMP_OUTLINE: readonly Pair[] = [
   [14.5, 13.17], [15.77, 13.19],
 ];
 
+/**
+ * The Hawkeye's front (the June 2005 facelift; see `docs/FACTS.md`), laid on the same body. Drawn by eye from
+ * photographs, not traced: what it has is sourced, its proportions are guessed. Lamps and grille are in the front
+ * view, like `HEADLAMP_OUTLINE`; the bumper's openings are in degrees round the nose and height, like `PARTS.intake`.
+ */
+export const HAWKEYE = {
+  /**
+   * The headlamp: longer and sharper than the Blobeye's, its inner end a point low beside the grille. The main
+   * beam is inboard, and the round low beam (a projector) outboard, with the amber reflector at the outer end.
+   */
+  headlamp: {
+    outline: [
+      [9.2, 13.6], [10.2, 13.15], [11.2, 12.95], [12.5, 12.9], [14.0, 12.95], [15.5, 13.1], [16.6, 13.35],
+      [17.1, 13.9], [17.2, 14.7], [17.12, 15.6], [16.9, 16.4], [16.5, 16.9], [15.8, 17.1], [15.0, 17.05],
+      [14.2, 16.85], [13.3, 16.45], [12.4, 15.95], [11.5, 15.35], [10.6, 14.75], [9.8, 14.15],
+    ] as readonly Pair[],
+    lamps: [[12.1, 14.1, 0.95], [14.9, 14.9, 1.35]] as const,
+    projector: 0.62,
+    reflector: { x: 16.72, y: 14.5, halfWidth: 0.2, halfHeight: 0.65 },
+  },
+  /** The spread wings grille in three parts: a middle section and a wing to its left, mirrored to the right. */
+  grille: {
+    middle: [[-2.1, 15.9], [2.1, 15.9], [2.2, 15.2], [2.0, 13.4], [1.4, 12.8], [-1.4, 12.8], [-2.0, 13.4], [-2.2, 15.2]] as readonly Pair[],
+    wing: [[2.7, 15.3], [4.5, 15.15], [6.5, 14.75], [8.6, 13.95], [8.9, 13.55], [8.4, 13.2], [6.5, 13.05], [4.5, 12.95], [2.7, 13.0]] as readonly Pair[],
+  },
+  /** The STI bumper: a wide central intake and a side grille at each corner (the left one here), both in mesh. */
+  intake: { top: 8.9, bottom: 6.3, topHalf: 30, bottomHalf: 26 },
+  sideGrille: [[40, 10.3], [50, 10.9], [54, 7.6], [44, 6.7]] as readonly Pair[],
+} as const;
+
+/** Whether a point is inside a closed outline. */
+export function contains(outline: readonly Pair[], x: number, y: number): boolean {
+  let hit = false;
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const [xi, yi] = outline[i]!;
+    const [xj, yj] = outline[j]!;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
+}
+
 /** The tail lamp's outline as A's rear view shows it, as for `HEADLAMP_OUTLINE`: square on the outside, slanting in at the inner edge. */
 export const TAIL_LAMP_OUTLINE: readonly Pair[] = [
   [17.36, 15.71], [17.55, 16.51], [17.57, 17.57], [17.57, 18.84], [17.55, 19.9], [17.42, 20.58], [17.13, 20.89],

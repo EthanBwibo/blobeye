@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { chooseFront, currentFront, type Front } from '../car/front';
 import { createCar } from './carScene';
 
 // The number plates are drawn on a canvas: here, one with nothing to draw with.
@@ -34,6 +35,22 @@ function drawn(group: THREE.Object3D): { draws: number; each: Map<THREE.Material
   return sum;
 }
 
+/** The materials with a finish, and those of them drawn somewhere without texture coordinates. */
+function finishes(group: THREE.Object3D): { finished: string[]; bare: string[] } {
+  const seen = { finished: new Set<string>(), bare: new Set<string>() };
+  group.traverseVisible((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      if (!material.normalMap) continue;
+      seen.finished.add(material.name);
+      if (!object.geometry.hasAttribute('uv')) seen.bare.add(material.name);
+    }
+  });
+  return { finished: [...seen.finished].sort(), bare: [...seen.bare] };
+}
+
+const FRONTS: Front[] = ['blobeye', 'hawkeye'];
+
 describe('the car', () => {
   it('is drawn a material at a time while it is solid, with every triangle and line its parts have, in their materials', () => {
     const car = createCar();
@@ -48,19 +65,6 @@ describe('the car', () => {
   });
 
   it('keeps the texture coordinates its finishes are drawn with, joined or apart', () => {
-    /** The materials with a finish, and those of them drawn somewhere without texture coordinates. */
-    const finishes = (group: THREE.Object3D) => {
-      const seen = { finished: new Set<string>(), bare: new Set<string>() };
-      group.traverseVisible((object) => {
-        if (!(object instanceof THREE.Mesh)) return;
-        for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-          if (!material.normalMap) continue;
-          seen.finished.add(material.name);
-          if (!object.geometry.hasAttribute('uv')) seen.bare.add(material.name);
-        }
-      });
-      return { finished: [...seen.finished].sort(), bare: [...seen.bare] };
-    };
     const car = createCar();
     const solid = finishes(car.group);
     expect(solid.finished).toEqual(expect.arrayContaining(['dark', 'gold', 'metal', 'tyre']));
@@ -76,5 +80,56 @@ describe('the car', () => {
     expect(drawn(car.group).draws).toBeGreaterThan(solid * 4);
     car.setOpacity(1);
     expect(drawn(car.group).draws).toBe(solid);
+  });
+
+  it('wears one front at a time, the Blobeye unless told otherwise, and swaps it whole', () => {
+    expect(currentFront()).toBe('blobeye');
+    const car = createCar();
+    const front = car.group.getObjectByName('front')!;
+    const worn = () => front.children.filter((group) => group.visible).map((group) => group.name);
+    expect(front.children.map((group) => group.name).sort()).toEqual(FRONTS);
+    expect(worn()).toEqual(['blobeye']);
+    car.setFront('hawkeye');
+    expect(worn()).toEqual(['hawkeye']);
+    car.setFront('blobeye');
+    expect(worn()).toEqual(['blobeye']);
+  });
+
+  it('follows a choice of front made after it was built, as the cars in the game must', () => {
+    const car = createCar();
+    const worn = () => car.group.getObjectByName('front')!.children.find((group) => group.visible)!.name;
+    chooseFront('hawkeye');
+    expect(worn()).toBe('hawkeye');
+    expect(createCar().group.getObjectByName('hawkeye')!.visible).toBe(true);
+    chooseFront('blobeye');
+    expect(worn()).toBe('blobeye');
+  });
+
+  for (const front of FRONTS) {
+    it(`in the ${front} front, is joined while solid with every triangle it has apart, and keeps its texture coordinates`, () => {
+      const car = createCar();
+      car.setFront(front);
+      const solid = drawn(car.group);
+      const solidFinishes = finishes(car.group);
+      car.setOpacity(0.5);
+      const fading = drawn(car.group);
+      expect(solid.draws).toBeLessThan(80);
+      const names = (each: Map<THREE.Material, number>) => new Map([...each].map(([material, n]) => [material.name || material.type, n]));
+      expect(names(solid.each)).toEqual(names(fading.each));
+      expect(solidFinishes.bare).toEqual([]);
+      expect(finishes(car.group)).toEqual(solidFinishes);
+    });
+  }
+
+  it('draws a different nose in each front, with the same number of draws give or take a few', () => {
+    const car = createCar();
+    const counts = FRONTS.map((front) => {
+      car.setFront(front);
+      return drawn(car.group);
+    });
+    const [blobeye, hawkeye] = counts.map(({ each }) => new Map([...each].map(([m, n]) => [m.name, n])));
+    expect(hawkeye!.get('mesh')).not.toBe(blobeye!.get('mesh'));
+    expect(hawkeye!.get('dark')).not.toBe(blobeye!.get('dark'));
+    expect(Math.abs(counts[0]!.draws - counts[1]!.draws)).toBeLessThanOrEqual(2);
   });
 });

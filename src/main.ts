@@ -17,6 +17,7 @@ import { DRIVE_OFF_SHEET, xrayAmount } from './scene/camera';
 import { createEngineScene, type EngineScene } from './scene/engineScene';
 import { PART_NAMES, PART_TAGS, type EnginePart } from './scene/engineParts';
 import { bindControls } from './ui/controls';
+import { bindFrontSwitch } from './ui/frontSwitch';
 import { initIntro } from './ui/intro';
 import { initRallyGate } from './ui/rallyGate';
 import { clearFraction, initNotes, trackDockHeight } from './ui/layout';
@@ -70,6 +71,7 @@ try {
   for (const label of [...cylinderLabels, frontLabel, ...partLabels, ...Object.values(enginePartLabels)]) label.hidden = true;
 }
 
+bindFrontSwitch();
 bindControls(state, {
   onHeaders: (mode) => scene?.setHeaders(mode),
   onEngineToggle: (running) => ExhaustSynth.supported && synth.setRunning(running),

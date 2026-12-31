@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HEADLAMP_OUTLINE, PARTS, SIDE_TOP, TAIL_LAMP_OUTLINE, frontAngle, lerpAt, topHalfWidth, wingArch, wrapPoint } from './model';
+import { HAWKEYE, HEADLAMP_OUTLINE, PARTS, SIDE_TOP, TAIL_LAMP_OUTLINE, frontAngle, lerpAt, topHalfWidth, wingArch, wrapPoint } from './model';
 import { PLATES, PLATE_WORDS, pickPlate } from './plates';
 
 /** Whether a point is inside a closed outline. */
@@ -43,6 +43,38 @@ describe('headlamps', () => {
     for (const [x, y] of HEADLAMP_OUTLINE) expect(Math.abs(wrapPoint(1, (frontAngle(1, x, y) * Math.PI) / 180, y)[0])).toBeCloseTo(x, 1);
     const inner = Math.min(...HEADLAMP_OUTLINE.map(([x, y]) => frontAngle(1, x, y)));
     expect(inner).toBeGreaterThan(grille.topHalf);
+  });
+});
+
+describe('the Hawkeye front', () => {
+  const { headlamp, grille, intake, sideGrille } = HAWKEYE;
+  const { outline } = headlamp;
+  it('keeps both lamps and the reflector inside the lens, clear of each other', () => {
+    const [main, projector] = headlamp.lamps;
+    for (const [x, y, r] of headlamp.lamps) expect(fits(outline, x, y, r * 1.15)).toBe(true);
+    expect(Math.hypot(main[0] - projector[0], main[1] - projector[1])).toBeGreaterThan((main[2] + projector[2]) * 1.15);
+    const { reflector } = headlamp;
+    expect(fits(outline, reflector.x, reflector.y, reflector.halfWidth, reflector.halfHeight)).toBe(true);
+    for (const [x, y, r] of headlamp.lamps) expect(Math.hypot(reflector.x - x, reflector.y - y)).toBeGreaterThan(r * 1.15 + reflector.halfWidth);
+  });
+  it('has sharper lamps than the Blobeye: longer for their height, reaching further in towards the grille', () => {
+    expect(span(outline, 1) / span(outline, 0)).toBeLessThan(span(HEADLAMP_OUTLINE, 1) / span(HEADLAMP_OUTLINE, 0));
+    expect(Math.min(...outline.map(([x]) => x))).toBeLessThan(Math.min(...HEADLAMP_OUTLINE.map(([x]) => x)));
+  });
+  it('keeps the three parts of the grille apart, and clear of the lamps', () => {
+    const middleEdge = Math.max(...grille.middle.map(([x]) => x));
+    expect(Math.min(...grille.wing.map(([x]) => x))).toBeGreaterThan(middleEdge);
+    for (const [x, y] of grille.wing) expect(within(outline, x, y)).toBe(false);
+    for (const [x, y] of outline) expect(within(grille.wing, x, y)).toBe(false);
+  });
+  it('lands its lamps on the body where the front view puts them', () => {
+    for (const [x, y] of outline) expect(Math.abs(wrapPoint(1, (frontAngle(1, x, y) * Math.PI) / 180, y)[0])).toBeCloseTo(x, 1);
+  });
+  it('leaves room for the front plate between the grille and the intake, and the side grilles clear of the intake', () => {
+    const grilleBottom = Math.min(...[...grille.middle, ...grille.wing].map(([, y]) => y));
+    expect(PLATES.front.y + PLATES.front.height / 2).toBeLessThan(grilleBottom);
+    expect(PLATES.front.y - PLATES.front.height / 2).toBeGreaterThan(intake.top);
+    expect(Math.min(...sideGrille.map(([d]) => d))).toBeGreaterThan(intake.topHalf + 5);
   });
 });
 
