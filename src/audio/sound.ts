@@ -1,5 +1,5 @@
 import { IDLE_RPM, type EngineState, type Heard, type RoadSurface } from '../engine/model';
-import { START, attackTime, engineTone, heardRpm, layerWeights, nextDrift, roadMix, splashOf, startGain, startShape, VARIATION, type Bed, type Drift, type StartShape } from './mix';
+import { GRAIN, START, attackTime, engineTone, heardRpm, layerWeights, nextDrift, nextGrain, roadMix, splashOf, startGain, startShape, VARIATION, type Bed, type Drift, type StartShape } from './mix';
 import recordings from './recordings.json';
 
 /** The whole sound's volume, on. */
@@ -12,6 +12,9 @@ const ROAD_LEVEL = 0.32;
  */
 const EQUAL_HEADERS_DB = -9;
 const HEADER_HZ = 220;
+/** Equal-power fades, in and out, for one stretch of an engine loop handing over to the next. */
+const FADE_IN = Float32Array.from({ length: 16 }, (_, i) => Math.sin(((i / 15) * Math.PI) / 2));
+const FADE_OUT = FADE_IN.slice().reverse();
 /** Seconds after muting before the audio thread is put to sleep. */
 const SLEEP_AFTER = 0.4;
 
@@ -50,8 +53,26 @@ interface TyreLoop extends Loop {
   driftUntil: number;
 }
 
+/** A stretch of an engine loop being played, and the fade it comes in and goes out through. */
+interface Grain {
+  source: AudioBufferSourceNode;
+  fade: GainNode;
+}
+
+/** An engine loop, played as stretches from random points of it (`GRAIN`), at the volume its speed gives it. */
+interface EngineLayer {
+  buffer: AudioBuffer;
+  /** The loop's length, in seconds of the recording. */
+  seconds: number;
+  gain: GainNode;
+  /** The stretch being heard: none until the first. */
+  playing: Grain | null;
+  /** When, on the audio clock, the next stretch takes over. */
+  next: number;
+}
+
 interface EngineGraph {
-  layers: Loop[];
+  layers: EngineLayer[];
   /** The speeds the layers were recorded at. */
   natives: number[];
   /** The loops together: silent until a start hands over to them. */
@@ -84,8 +105,8 @@ interface Starting {
 }
 
 /**
- * The car's sound, from recordings: the engine starting, then running as loops recorded at five speeds and
- * cross-faded by the revs, and on a stage the tyres (placed where the wheels are, as the camera hears them)
+ * The car's sound, from recordings: the engine starting, then running as loops recorded at five speeds,
+ * cross-faded by the revs and each played in stretches from random points of it, and on a stage the tyres (placed where the wheels are, as the camera hears them)
  * and the wind. The numbers are in `mix.ts`; the files, and how they were made, in `public/sound/CREDITS.md`
  * and `scripts/sounds.mjs`. Nothing is fetched until the page is first touched, nor decoded until the sound
  * is first turned on. The sound button and the duck turn everything down together.
@@ -216,7 +237,14 @@ export class CarSound {
     // At the idle's volume from the first moment, for the start that is about to play through it.
     level.gain.value = engineTone(natives[0]!, false, natives[0]!).gain;
     run.connect(tone).connect(headers).connect(level).connect(volume);
-    const layers = buffers.map((buffer, i) => this.loop(ctx, buffer, recordings.engine[i]!.loop, run));
+    const layers = buffers.map((buffer, i): EngineLayer => {
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      gain.connect(run);
+      const layer: EngineLayer = { buffer, seconds: recordings.engine[i]!.loop, gain, playing: null, next: 0 };
+      this.grain(ctx, layer, 1, ctx.currentTime);
+      return layer;
+    });
     return { layers, natives, run, tone, headers, level, start };
   }
 
@@ -238,6 +266,31 @@ export class CarSound {
     const sides = [side(), side()];
     const windLoop = { ...this.loop(ctx, wind, recordings.road.wind.loop, bus), drift: nextDrift(Math.random), driftUntil: 0 };
     return { sides, wind: windLoop, splash, surface: null, skidding: false };
+  }
+
+  /** Start the next stretch of an engine loop, from a random point of it, at `rate`, cross-fading from the one playing. */
+  private grain(ctx: AudioContext, layer: EngineLayer, rate: number, now: number): void {
+    const { offset, length } = nextGrain(Math.random, layer.seconds);
+    const source = ctx.createBufferSource();
+    source.buffer = layer.buffer;
+    source.loop = true;
+    source.loopStart = recordings.margin;
+    source.loopEnd = recordings.margin + layer.seconds;
+    source.playbackRate.value = rate;
+    const gain = ctx.createGain();
+    source.connect(gain).connect(layer.gain);
+    source.start(now, recordings.margin + offset);
+    if (layer.playing) {
+      gain.gain.value = 0;
+      gain.gain.setValueCurveAtTime(FADE_IN, now, GRAIN.fade);
+      const { source: old, fade: out } = layer.playing;
+      out.gain.cancelScheduledValues(now);
+      out.gain.setValueCurveAtTime(FADE_OUT, now, GRAIN.fade);
+      old.stop(now + GRAIN.fade + 0.02);
+      this.sent.delete(old.playbackRate);
+    }
+    layer.playing = { source, fade: gain };
+    layer.next = now + length / rate;
   }
 
   /** Play the start, unless the engine's recordings are not ready yet: then as soon as they are. */
@@ -309,8 +362,11 @@ export class CarSound {
     }
     const weights = layerWeights(rpm, engine.natives);
     engine.layers.forEach((layer, i) => {
+      const rate = rpm / engine.natives[i]!;
       this.glide(layer.gain.gain, weights[i]!, 0.04, now);
-      this.glide(layer.source.playbackRate, rpm / engine.natives[i]!, 0.03, now);
+      // A silent loop keeps its stretch: only one being heard needs new ones.
+      if (weights[i]! > 1e-3 && now >= layer.next) this.grain(ctx, layer, rate, now);
+      if (layer.playing) this.glide(layer.playing.source.playbackRate, rate, 0.03, now);
     });
     const tone = engineTone(rpm, state.throttle, idle);
     this.glide(engine.level.gain, tone.gain, state.throttle ? 0.06 : 0.12, now);

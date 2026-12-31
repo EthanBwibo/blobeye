@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { IDLE_RPM, LIMIT_RPM, type RoadState } from '../engine/model';
-import { ROAD, START, VARIATION, attackTime, engineTone, heardRpm, layerWeights, nextDrift, roadMix, splashOf, startGain, startShape, type StartShape } from './mix';
+import { GRAIN, ROAD, START, VARIATION, attackTime, engineTone, heardRpm, layerWeights, nextDrift, nextGrain, roadMix, splashOf, startGain, startShape, type StartShape } from './mix';
 import recordings from './recordings.json';
 
 /** Chance that always says `v`. */
@@ -196,6 +196,22 @@ describe('the small random changes', () => {
       expect(d.after).toBeGreaterThanOrEqual(0.6);
       expect(d.after).toBeLessThanOrEqual(1.6);
     }
+  });
+
+  it('play each engine loop in stretches of 0.25 to 0.5 s from anywhere in it, cross-faded in 50 ms', () => {
+    expect(GRAIN.fade).toBeLessThan(GRAIN.length[0]);
+    for (const { loop } of recordings.engine) {
+      for (const random of draws) {
+        const { offset, length } = nextGrain(random, loop);
+        expect(offset).toBeGreaterThanOrEqual(0);
+        expect(offset).toBeLessThanOrEqual(loop);
+        expect(length).toBeGreaterThanOrEqual(0.25);
+        expect(length).toBeLessThanOrEqual(0.5);
+      }
+    }
+    // Not from the same point each time.
+    const starts = new Set(draws.slice(3).map((random) => nextGrain(random, 1).offset.toFixed(2)));
+    expect(starts.size).toBeGreaterThan(50);
   });
 
   it('give each new surface an attack of 50 to 120 ms', () => {

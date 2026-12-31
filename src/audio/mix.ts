@@ -70,6 +70,18 @@ export function heardRpm(rpm: number, idle: number): number {
 }
 
 /**
+ * The engine's loops are short (the shortest under a second), and one played round and round is heard to
+ * pulse in step with itself. So each is played as stretches from random points of it, `length` seconds of
+ * the recording each, every one cross-faded into the next at equal power over `fade` seconds.
+ */
+export const GRAIN = { length: [0.25, 0.5], fade: 0.05 } as const;
+
+/** Where in a loop `seconds` long the next stretch starts, and how many seconds of the recording it plays. */
+export function nextGrain(random: Random, seconds: number): { offset: number; length: number } {
+  return { offset: random() * seconds, length: between(GRAIN.length, random) };
+}
+
+/**
  * How loud each loop plays at `rpm`, given the speeds they were recorded at, slowest first. Two at most
  * sound at once: the pair either side, cross-faded at equal power over the ratio between their speeds,
  * as different recordings add in power, not in step.
