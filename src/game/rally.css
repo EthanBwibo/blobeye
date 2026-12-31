@@ -85,7 +85,7 @@
 #rally .targets i{font-style:normal; color:var(--ink-soft)}
 #rally .targets i:empty{display:none}
 #rally .targets i small{display:block; font-size:9px; letter-spacing:.02em; text-transform:none; opacity:.85}
-#rally .targets .pace{flex-basis:100%; text-align:center; font-size:10px; text-transform:none}
+#rally .targets .pace-line{flex-basis:100%; text-align:center; font-size:10px; text-transform:none}
 #rally .targets i.won{color:var(--ink); font-weight:700; text-decoration:underline; text-underline-offset:3px}
 /* split times under the clock: green ahead of the best run, red behind it */
 #rally .splits{left:20px; top:108px; min-width:190px; gap:3px; font-variant-numeric:tabular-nums}
