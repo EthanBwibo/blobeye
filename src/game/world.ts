@@ -1310,9 +1310,14 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     // The stage is lit by the same sky with most of its colour taken out, so each thing's own colour shows
     // through it rather than the sky's: an orange dusk would otherwise turn the road orange twice over.
     const grey = (colour: THREE.Color): THREE.Color => colour.clone().lerp(new THREE.Color().setScalar(brightness(colour)), SKY_GREY);
-    [tones.top!.value, tones.haze!.value, tones.sun!.value, skyGround.color] = [grey(real.top), grey(real.haze), grey(real.sun), grey(real.ground)];
+    // Without the sun's disc and glow, too, which the sun's own light already gives: at night the moon would
+    // otherwise light the stage many times over, as the sky's light is scaled up to make up for a dark sky.
+    const glow = tones.sunGlow!.value as number;
+    [tones.top!.value, tones.haze!.value, tones.sun!.value, skyGround.color] = [grey(real.top), grey(real.haze), grey(real.top), grey(real.ground)];
+    tones.sunGlow!.value = 1;
     const forStage = pmrem.fromScene(skyBox, 0.02, 0.1, 400);
     [tones.top!.value, tones.haze!.value, tones.sun!.value, skyGround.color] = [real.top, real.haze, real.sun, real.ground];
+    tones.sunGlow!.value = glow;
     reveal.farShow.value = show;
     for (const old of environments) old.dispose();
     environments = [forCar, forStage];
@@ -1321,6 +1326,11 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     for (const m of litMaterials) {
       m.envMap = forStage.texture;
       m.envMapIntensity = sky.skylight / bright;
+    }
+    // Water mirrors the sky itself, in its own colours, over its own colour.
+    for (const m of [mat.water, mat.puddle]) {
+      m.envMap = forCar.texture;
+      m.envMapIntensity = 0.6;
     }
   }
 
