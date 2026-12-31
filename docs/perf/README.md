@@ -147,7 +147,7 @@ The game, with `node scripts/bench.mjs --runs 5 --against afc8ab6 --fresh --labe
 | Naivasha dusk | 306 (294-310) | 299 (291-304) | 5.0 | 5.0 |
 | Naivasha night | 309 (307-313) | 294 (282-302) | 4.8 | 5.0 |
 
-A frame costs about 0.1 ms more at dusk and 0.2 ms more at night: the car's lit materials, on the main thread as much as on the graphics card. The site's own page, timed with a script of its own in headless Chrome at 1366x768, dark theme, 8 s on each sheet, three rounds taking turns: the engine sheet went from 431-455 fps (median frame 2.2 ms) to 352-376 fps (2.6-2.7 ms), and the X-ray sheet from 318-323 fps (3.0-3.1 ms) to 301-312 fps (3.1-3.3 ms). On the engine sheet the glow is about two thirds of that and the metal the rest.
+A frame costs about 0.1 ms more at dusk and 0.2 ms more at night: the car's lit materials, on the main thread as much as on the graphics card. The site's own page, timed with a script of its own in headless Chrome at 1366x768, dark theme, 8 s on each sheet, three rounds taking turns: the engine sheet went from 431-455 fps (median frame 2.2 ms) to 352-376 fps (2.6-2.7 ms), and the X-ray sheet from 318-323 fps (3.0-3.1 ms) to 301-312 fps (3.1-3.3 ms). Against a build without the glow (2.4-2.5 ms), about 0.25 ms of that is the metal and 0.15 ms the glow.
 
 ## How this differs from a visitor's screen
 
