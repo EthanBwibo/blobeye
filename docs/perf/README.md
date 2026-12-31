@@ -155,3 +155,20 @@ The exhaust moved from a `ScriptProcessorNode`, which ran on the main thread, to
 | night | before, silent | 226 (206 to 315) | 6.3 (5.1 to 6.9) | 7.5 | 14.6 |
 
 No cost shows: playing the sound, this build was faster in 7 of the 10 pairs (by 1 to 28%) and slower in 3 (by 2 to 5%), within the 30% that runs of one build differ by on this laptop. The medians' gap is that spread, not a gain. A set with less spread could still find a few percent.
+
+## The tyres and the wind
+
+The road's sound is a second processor on the audio thread, fed from the game once a frame. Two sets of 5 runs of each, taking turns, each run in a Chrome of its own, at `b1bc37b` (the same code as `caa6df7`, before a rebase):
+
+| Naivasha | build | fps, median (range) | p95 ms, median | Kept in |
+| --- | --- | --- | --- | --- |
+| dusk | tyres and wind | 287 (280 to 296) | 5.0 | [`gravel-wind-vs-worklet.json`](gravel-wind-vs-worklet.json) |
+| dusk | exhaust only (`c1b0780`) | 288 (280 to 290) | 5.1 | |
+| night | tyres and wind | 283 (265 to 286) | 5.2 | |
+| night | exhaust only (`c1b0780`) | 275 (264 to 285) | 5.2 | |
+| dusk | tyres and wind | 281 (264 to 286) | 5.1 | [`gravel-wind.json`](gravel-wind.json) |
+| dusk | before, silent (`afc8ab6`) | 288 (256 to 291) | 5.1 | |
+| night | tyres and wind | 268 (244 to 295) | 5.5 | |
+| night | before, silent (`afc8ab6`) | 286 (271 to 308) | 5.3 | |
+
+Against the exhaust alone the tyres and wind cost nothing that shows: faster in 5 pairs, slower in 5, all within 8%. Against the silent build before the worklet, this set ran quieter than the one above, and the sound on cost a little: slower in 9 of 10 pairs, by 1 to 13%, a median of about 2% at dusk and 6% at night. That is the price of playing sound at all in this headless Chrome, not of the road's part of it. The old synth could not be timed playing (a benchmark could not start it), so how it compared on the main thread is not measured.
