@@ -26,9 +26,9 @@ export interface QualitySpec {
 }
 
 /**
- * Standard is what a laptop has always drawn, so the v1 baseline in `docs/perf/` still applies to it. Lite
- * is what every phone drew before there were levels: fewer pixels than the screen has, no smoothing, half
- * the bush and less dust; and it leaves out the glow and the car's shadow from the sun. High only draws more pixels, on a screen dense enough to have them.
+ * Standard draws as many pixels as a laptop always has. Lite draws what every phone drew before there were
+ * levels: fewer pixels than the screen has, no smoothing, half the bush and less dust; and it leaves out the
+ * glow and the car's shadow from the sun. High only draws more pixels, on a screen dense enough to have them.
  */
 export const QUALITY: Record<QualityLevel, QualitySpec> = {
   lite: { pixelRatio: 0.85, antialias: false, bush: 0.5, mostDust: 160, dustRate: 0.45, bloom: false, shadow: false },
