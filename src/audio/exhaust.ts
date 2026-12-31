@@ -19,6 +19,8 @@ export class ExhaustSynth {
   private gain: GainNode | null = null;
   /** Between the volume and the speakers: turned down while the co-driver speaks. */
   private duckGain: GainNode | null = null;
+  /** Whether the sound is meant to be on: it comes back with the tab only if it was. */
+  private wanted = false;
 
   constructor(private readonly state: EngineState) {}
 
@@ -32,7 +34,8 @@ export class ExhaustSynth {
     if (!this.ctx) this.start();
     const { ctx, gain } = this;
     if (!ctx || !gain) return false;
-    if (on) void ctx.resume();
+    this.wanted = on;
+    if (on && !document.hidden) void ctx.resume();
     gain.gain.setTargetAtTime(on ? 0.5 : 0, ctx.currentTime, on ? 0.08 : 0.06);
     return true;
   }
@@ -76,6 +79,11 @@ export class ExhaustSynth {
     gain.connect(duckGain);
     duckGain.connect(ctx.destination);
     Object.assign(this, { ctx, lowpass, gain, duckGain });
+    // In a hidden tab the frames stop, so the engine would hold its last note: the audio thread sleeps instead.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) void ctx.suspend();
+      else if (this.wanted) void ctx.resume();
+    });
 
     ctx.audioWorklet
       .addModule(workletUrl)
