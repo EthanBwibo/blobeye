@@ -136,6 +136,19 @@ It was Chrome painting the pace notes. Chrome's own painter (Skia's Graphite, on
 
 So `warmCalls` (`src/game/rally.ts`) paints the stage's fullest call before the run, alone and with a call after it, each on whole pixels and between them, under the stage where it is not seen. It takes them away when the run starts. Chrome builds the pipelines while the 3-2-1 counts, and the warm calls cannot be seen: a capture where the calls go is the same with them there and hidden. In 8 fresh Chromes after this, no frame after the start took over 40 ms: Naivasha at 1366x768 three times and at 683x384 twice, Hell's Gate twice and Roysambu once. Before it, every first run stalled. A whole Naivasha run now builds three more small pipelines (21 ms, 32 ms and one at once), and none of them holds a frame up.
 
+## Real finishes on the car, the engine and the X-ray
+
+The car's trim, steel, wheels and tyres became lit materials with a normal and a roughness map made in code (`src/scene/surfaces.ts`), the engine and the X-ray's drivetrain became lit metal, and the firing flashes and pulses glow (`src/scene/glow.ts`). The solid car is still 65 draws (`node scripts/census.mjs`, Naivasha at dusk, before and after).
+
+The game, with `node scripts/bench.mjs --runs 5 --against afc8ab6 --fresh --label car-materials`: this build at commit `a4999c8` and its base, taking turns. Kept in [`car-materials.json`](car-materials.json).
+
+| case | fps, base | fps, this | p95 ms, base | p95 ms, this |
+| --- | --- | --- | --- | --- |
+| Naivasha dusk | 306 (294-310) | 299 (291-304) | 5.0 | 5.0 |
+| Naivasha night | 309 (307-313) | 294 (282-302) | 4.8 | 5.0 |
+
+A frame costs about 0.1 ms more at dusk and 0.2 ms more at night: the car's lit materials, on the main thread as much as on the graphics card. The site's own page, timed with a script of its own in headless Chrome at 1366x768, dark theme, 8 s on each sheet, three rounds taking turns: the engine sheet went from 431-455 fps (median frame 2.2 ms) to 352-376 fps (2.6-2.7 ms), and the X-ray sheet from 318-323 fps (3.0-3.1 ms) to 301-312 fps (3.1-3.3 ms). On the engine sheet the glow is about two thirds of that and the metal the rest.
+
 ## How this differs from a visitor's screen
 
 - Headless Chrome draws at a pixel ratio of 1. A laptop set to 125% or 150% draws more pixels: the stage goes up to 1.5.
