@@ -175,7 +175,7 @@ In these runs every fresh Chrome had one frame of 120 to 600 ms at 8.6 to 10 s: 
 
 - Headless Chrome draws at a pixel ratio of 1. A laptop set to 125% or 150% draws more pixels: the stage goes up to 1.5.
 - Nothing holds the frame rate to the screen's here. In a normal window it is held to the screen's 60 a second, so 191 fps means a frame takes about a third of the 16.7 ms it has.
-- The page is built behind the stage but not drawn, as when it is played. The stage drives its own car, the same model as the drawing's, with no drive off the sheet.
+- The page is built behind the stage but not drawn, as when it is played. The stage drives its own car, the model of the STI (`src/game/carModel.ts`), waited for before the run, with no drive off the sheet.
 - The top ten reads the shared board once a run, as it does in play.
 
 ## The sound on its own thread
@@ -220,3 +220,22 @@ The game, with `node scripts/bench.mjs --runs 3 --against v2 --fresh --label haw
 | Naivasha night | 296 (293-297) | 273 (271-274) | 5.0 | 5.3 |
 
 The same script timing `v2` against itself (no change at all) gave "this" 285 and 286 fps against 298 and 299: the build timed as "this" comes out about 4.5% slower on this machine whichever it is. Allowing for that, the switch costs at most a few percent, and the draws and triangles are the same.
+
+### The stage's car from a model (issue 108)
+
+The stage draws the model of the STI (`src/game/carModel.ts`) instead of the drawing's car: 77k triangles in 21 draws (eight for the body, three for each wheel, the shadow under it), and on Standard and High a shadow map from the sun that the body, windows, bumpers and tyres draw into (about 40k triangles in 7 draws more). Timed with `node scripts/bench.mjs --runs 5 --against origin/v2 --quality standard --case naivasha:dusk --label car-model`, and again with `--quality lite --label car-model-lite`: this build at `be361af` and v2 at `ebffb33`, taking turns, on the laptop of the baseline. Kept in [`car-model.json`](car-model.json) and [`car-model-lite.json`](car-model-lite.json).
+
+| Naivasha dusk | build | fps, median (range) | p50 ms | p95 ms, median (range) | p99 ms | draw calls | triangles, mean (most) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| standard | model | 134 (131 to 146) | 5.9 | 15.4 (11.9 to 16.1) | 30.3 | 92 | 205k (325k) |
+| standard | v2 | 127 (124 to 131) | 7.6 | 12.2 (11.7 to 12.5) | 15.2 | 133 | 155k (273k) |
+| lite, 1161x652 | model | 282 (253 to 345) | 3.6 | 5.8 (4.7 to 6.2) | 7.3 | 67 | 122k (126k) |
+| lite, 1161x652 | v2 | 220 (216 to 234) | 4.3 | 7.6 (7.0 to 7.8) | 8.8 | 109 | 116k (120k) |
+
+Faster in all 5 pairs of runs on lite (by 16 to 54%) and in all 5 on standard (by 1 to 11%), with 41 or 42 fewer draws. The model is 7k triangles more than the drawing's car; on standard the shadow map and the car in the ford's reflection put the most in one frame at 325k.
+
+On standard the p95 and p99 are worse even so. The slow frames are spread over the whole run, not at one place on it, and at 683x384, a quarter of the pixels, there are none (p95 about 5.6 ms all the way): with 41 fewer draws the main thread now runs ahead of the graphics card and waits for it in bursts, which this bench, with no vsync and no frame cap, counts as long frames. Timed without the shadow map, or with it drawn only once, the slow frames were the same.
+
+The first version drew the four wheels as one `InstancedMesh` for each look, and ran at about 70 fps here. Writing its matrices every frame, as the wheels turned, made each frame wait for the graphics card to finish the one before, about 7 ms a frame: with the wheels never moved it ran at 126 to 148 fps. Marking the matrices as dynamic did not help (73 to 76 fps), and nor did drawing front faces only, a model with half the triangles, or an unlit car, which ruled out the drawing itself. The wheels are now plain objects, placed by their own matrices like everything else that moves.
+
+The one stall of a lite run, at 8.6 s, was 38 to 160 ms here against v2's 20 to 55 ms. Instrumented, it is shaders being built for things first seen then (and again at 10 s), the same ones in both builds; `compile` does not reach them, before or after this change.

@@ -11,7 +11,8 @@
  */
 import * as THREE from 'three';
 import { WHEELS } from '../car/model';
-import { createCar, type Car } from '../scene/carScene';
+import { createCar } from '../scene/carScene';
+import { createGhost, createStageCar, type CarModel, type Ghost, type StageCar } from './carModel';
 import type { CameraMode, Place } from './chase';
 import type { CarState } from './handling';
 import { VERGE, branchParts, groundAt, roomAt, type Species } from './hazards';
@@ -68,6 +69,8 @@ export interface View {
   animals: readonly { kind: 'zebra' | Species; x: number; y: number; heading: number; roll?: number; lift?: number }[];
   /** How strongly the headlights light the way: 0 is off, 1 is full beam at night. */
   lamps: number;
+  /** How hard the brake is pressed, from 0 to 1: the brake lamps light with it. */
+  braking: number;
   eye: Place;
   target: Place;
   /** The lens, in degrees. */
@@ -86,6 +89,8 @@ export interface WorldOptions {
   bush?: BushMix;
   /** How finely it is drawn (see `QUALITY`). Standard if left out. */
   quality?: QualityLevel;
+  /** The car's model (`loadCarModel`). Without it the stage draws the drawing's car. */
+  car?: CarModel | null;
 }
 
 export interface World {
@@ -102,10 +107,6 @@ export interface World {
    * only `far` of the way in (0 to 1). Infinity for the whole stage.
    */
   setReveal(reach: number, at?: { x: number; y: number }, far?: number): void;
-  /** Drive the drawing's own car instead of this world's, cockpit and all, until `releaseCar`. */
-  adoptCar(lent: Car): void;
-  /** Hand the adopted car back, taking it out of this world, and drive this world's own again. */
-  releaseCar(): void;
   /** The most puffs of dust this world will draw. */
   mostDust: number;
   /** Draw at this share of the level's full size, from 1 down: the automatic resolution (`stepScaling` in `quality.ts`). */
@@ -589,53 +590,11 @@ function dustMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * The car's shadow from the sun: its footprint swept away from the sun, long when the sun is low, softening
- * as it goes. Drawn on a square round the car, in the stage's own metres; `heading` turns the footprint.
+ * The car's shadow from the sun, drawn from the sun's side into a map that follows the car: the map's size in
+ * pixels, how far round the car it reaches and how far off the sun is drawn from, in metres, how soft its edge
+ * is, and how far it is pushed off the surfaces it falls from, so they do not shadow themselves.
  */
-function sunShadowMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      color: { value: new THREE.Color() },
-      strength: { value: 0 },
-      centre: { value: new THREE.Vector2() },
-      ahead: { value: new THREE.Vector2(1, 0) },
-      away: { value: new THREE.Vector2() },
-    },
-    vertexShader: `
-      varying vec2 vAt;
-      void main() {
-        vec4 world = modelMatrix * vec4(position, 1.0);
-        vAt = world.xz;
-        gl_Position = projectionMatrix * viewMatrix * world;
-      }`,
-    fragmentShader: `
-      uniform vec3 color;
-      uniform float strength;
-      uniform vec2 centre;
-      uniform vec2 ahead;
-      uniform vec2 away;
-      varying vec2 vAt;
-      float footprint(vec2 p) {
-        vec2 local = vec2(dot(p, ahead), dot(p, vec2(-ahead.y, ahead.x)));
-        vec2 d = abs(local) - vec2(2.1, 0.75);
-        return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.15;
-      }
-      void main() {
-        vec2 p = vAt - centre;
-        float dark = 0.0;
-        for (int i = 0; i < 6; i++) {
-          float t = float(i) / 5.0;
-          float soft = 0.25 + t * 0.9;
-          dark = max(dark, (1.0 - smoothstep(-soft, soft, footprint(p - away * t))) * (1.0 - t * 0.45));
-        }
-        if (dark < 0.004) discard;
-        gl_FragColor = vec4(color, dark * strength);
-        #include <colorspace_fragment>
-      }`,
-    transparent: true,
-    depthWrite: false,
-  });
-}
+const SHADOW = { size: 1024, reach: 3.2, away: 30, soft: 2.5, bias: -0.0004, normalBias: 0.03 } as const;
 
 /** The car's lamps as points of light brighter than white, so they glow: seen only from the way each faces. */
 function glowMaterial(): THREE.ShaderMaterial {
@@ -707,13 +666,31 @@ function coneMaterial(): THREE.ShaderMaterial {
   });
 }
 
-/** Where the lamps are on the car, in metres from its middle: ahead, to the right, up, and which way each shines (1 forward, -1 back). */
+/**
+ * Where the lamps' faces are on the car, in metres from its middle: ahead, to the right, up, and which way each
+ * shines (1 forward, -1 back). As `scripts/car-model.mjs` measures them on the model.
+ */
 const LAMPS = [
-  [2.28, 0.6, 0.66, 1],
-  [2.28, -0.6, 0.66, 1],
-  [-2.3, 0.62, 0.86, -1],
-  [-2.3, -0.62, 0.86, -1],
+  [2.18, 0.62, 0.68, 1],
+  [2.18, -0.62, 0.68, 1],
+  [-2.15, 0.62, 0.83, -1],
+  [-2.15, -0.62, 0.83, -1],
 ] as const;
+
+/** The drawing's own car, for when the model could not be had: in the same frame and units, its wheels its own size. */
+function drawnCar(): StageCar {
+  const car = createCar();
+  return { group: car.group, setRolled: (distance) => car.setRoll(distance / WHEELS.radius), setSteer: car.setSteer, setAir: car.setAir, setLamps: () => undefined, applyTheme: car.applyTheme };
+}
+
+/** The drawing's own car again, see-through, for the ghost when the model could not be had. */
+function drawnGhost(opacity: number): Ghost {
+  const ghost = createCar();
+  ghost.setOpacity(opacity);
+  // Drawn after the car, so the car shows through it and not the other way round.
+  ghost.group.traverse((part) => void (part.renderOrder = 8));
+  return { group: ghost.group, applyTheme: ghost.applyTheme };
+}
 
 export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   const quality = options.quality ?? 'standard';
@@ -1148,17 +1125,16 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     split.add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.7, reach * 2).translate(0, 4.25, 0), mat.gold));
   }
 
-  // --- The car: the same model as the drawing, at road size
-  const own = createCar();
-  /** The car being driven: this world's own, or the drawing's, handed over on the way in (`adoptCar`). */
-  let car: Car = own;
-  own.group.scale.setScalar(UNIT);
+  // --- The car: the model of the STI (`carModel.ts`) at road size, or the drawing's if it could not be had
+  const model = options.car ?? null;
+  const car = model ? createStageCar(model) : drawnCar();
+  car.group.scale.setScalar(UNIT);
   // Turn to the heading first, then dip the nose, then lean.
-  own.group.rotation.order = 'YXZ';
-  scene.add(own.group);
+  car.group.rotation.order = 'YXZ';
+  scene.add(car.group);
   // The cockpit, for the camera in the driver's seat: in the car's own units and frame (+z to the front, -x to
   // its right, where the driver sits), with the body hidden around it. Flat and low-poly, like the stage.
-  let body = car.group.children.filter((part) => part.visible);
+  const body = car.group.children.filter((part) => part.visible);
   const cockpit = new THREE.Group();
   cockpit.visible = false;
   const inside = {
@@ -1232,13 +1208,10 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   let inCockpit = false;
 
   // The ghost: the same car again, see-through. It cannot be hit.
-  const ghost = createCar();
+  const ghost = model ? createGhost(model, GHOST_OPACITY) : drawnGhost(GHOST_OPACITY);
   ghost.group.scale.setScalar(UNIT);
   ghost.group.rotation.order = 'YXZ';
   ghost.group.visible = false;
-  ghost.setOpacity(GHOST_OPACITY);
-  // Drawn after the car, so the car shows through it and not the other way round.
-  ghost.group.traverse((part) => void (part.renderOrder = 8));
   scene.add(ghost.group);
 
   // --- Dust
@@ -1257,13 +1230,24 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   dust.renderOrder = 5;
   scene.add(dust);
 
-  // --- The sun and the sky's light, and the car's shadow from the sun
+  // --- The sun and the sky's light, and the car's shadow from the sun, on the ground and on the car itself.
+  // Which of the car's parts cast it and take it is the car's to say (`carModel.ts`); the drawing's car casts none.
   const sunlight = new THREE.DirectionalLight(0xffffff, 1);
   scene.add(sunlight, sunlight.target);
-  const sunShadow = new THREE.Mesh(new THREE.PlaneGeometry(24, 24).rotateX(-Math.PI / 2), sunShadowMaterial());
-  sunShadow.frustumCulled = false;
-  scene.add(sunShadow);
-  const shadowAt = sunShadow.material.uniforms;
+  if (casts) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Drawn once a frame (in `draw`), for every picture drawn in it: the water's reflection and the stage.
+    renderer.shadowMap.autoUpdate = false;
+    sunlight.castShadow = true;
+    const { shadow } = sunlight;
+    shadow.mapSize.setScalar(SHADOW.size);
+    shadow.radius = SHADOW.soft;
+    shadow.bias = SHADOW.bias;
+    shadow.normalBias = SHADOW.normalBias;
+    Object.assign(shadow.camera, { left: -SHADOW.reach, right: SHADOW.reach, top: SHADOW.reach, bottom: -SHADOW.reach, near: 1, far: SHADOW.away * 2 });
+    shadow.camera.updateProjectionMatrix();
+  }
 
   // --- The car's lamps, glowing
   const glowShape = new THREE.BufferGeometry();
@@ -1302,9 +1286,10 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   camera.layers.enable(GROUND);
   scene.traverse((object) => {
     const { material } = object as THREE.Mesh;
-    if (material && !Array.isArray(material) && onGround.has(material)) object.layers.set(GROUND);
+    if (!material || Array.isArray(material) || !onGround.has(material)) return;
+    object.layers.set(GROUND);
+    object.receiveShadow = casts;
   });
-  sunShadow.layers.set(GROUND);
   /** Where the water is: the middle of the ford and of every splash. */
   const pools = [...(hasWater ? [(water.from + water.to) / 2] : []), ...patches.filter((p) => p.kind === 'splash').map((p) => (p.from + p.to) / 2)].map((d) => roadFrame(stage, d));
   const below = new THREE.PerspectiveCamera();
@@ -1378,7 +1363,6 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     mat.kerbWhite.color = token('--kerb-white');
     mat.marker.color = token('--marker');
     mat.reflector.color = token('--reflector');
-    shadowAt.color!.value = token('--stage-shade');
     const tints = glowShape.getAttribute('tint') as THREE.BufferAttribute;
     const [head, tail] = [token('--sun').lerp(new THREE.Color(1, 1, 1), 0.6).multiplyScalar(6), token('--tail-glow').multiplyScalar(2.5)];
     LAMPS.forEach(([, , , way], i) => {
@@ -1447,13 +1431,6 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     mat.sky.uniforms.sunGlow!.value = sky.sunGlow;
     reflectorGain.value = sky.dark ? 40 : 9;
     picture.setGrade(sky.grade);
-    // The shadow falls away from the sun, longer the lower it is, and is as dark as the sun is strong against the sky.
-    const height = Math.max(0.08, SUN.y);
-    const long = Math.min(7, 1.3 / Math.tan(Math.asin(Math.min(0.999, height))));
-    const level = Math.hypot(SUN.x, SUN.z) || 1;
-    shadowAt.away!.value.set((-SUN.x / level) * long, (-SUN.z / level) * long);
-    const direct = (sky.sunlight * height) / Math.PI;
-    shadowAt.strength!.value = (0.9 * direct) / (direct + sky.skylight * 0.6);
   };
   setLight('dusk');
 
@@ -1482,8 +1459,9 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     car.group.position.set(at.x, view.lift, at.y);
     car.group.rotation.set(view.dive, Math.PI / 2 - at.heading, view.lean);
     car.setSteer(view.steer * FULL_LOCK);
-    car.setRoll(view.rolled / (WHEELS.radius * UNIT));
+    car.setRolled(view.rolled / UNIT);
     car.setAir(view.air / UNIT);
+    car.setLamps(view.lamps, view.braking);
     const mode = view.camera ?? 'close';
     if ((mode === 'cockpit') !== inCockpit) {
       inCockpit = mode === 'cockpit';
@@ -1547,13 +1525,10 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     const pixels = canvas.height / (2 * Math.tan((view.fov * Math.PI) / 360));
     mat.dust.uniforms.pixels!.value = pixels;
 
-    // The shadow from the sun, on the ground under the car. Not on the way in: there is no ground to fall on yet.
-    sunShadow.visible = casts && !revealing;
-    if (sunShadow.visible) {
-      sunShadow.position.set(at.x, view.lift - view.air + 0.03, at.y);
-      shadowAt.centre!.value.set(at.x, at.y);
-      shadowAt.ahead!.value.set(ax, ay);
-    }
+    // The sun stands off over the car, so the shadow's map follows it, and the map is drawn again for this frame.
+    sunlight.target.position.set(at.x, view.lift, at.y);
+    sunlight.position.copy(SUN).multiplyScalar(SHADOW.away).add(sunlight.target.position);
+    renderer.shadowMap.needsUpdate = casts;
     // The lamps, seen from outside the car. Not on the way in, where they would light the sheet.
     glows.visible = view.lamps > 0 && near === NEAR.outside && !revealing;
     if (glows.visible) {
@@ -1639,40 +1614,7 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     renderer.setClearColor(haze, revealing ? 0 : 1);
   };
 
-  /** Move the cockpit and the camera's view of the body over to another car. */
-  const fitOut = (next: Car): void => {
-    if (inCockpit) for (const part of body) part.visible = true;
-    inCockpit = false;
-    cockpit.visible = false;
-    car.group.remove(cockpit);
-    car = next;
-    body = car.group.children.filter((part) => part.visible);
-    car.group.add(cockpit);
-  };
-  const adoptCar = (lent: Car): void => {
-    if (car === lent) return;
-    if (car !== own) releaseCar();
-    scene.remove(own.group);
-    fitOut(lent);
-    lent.group.scale.setScalar(UNIT);
-    lent.group.rotation.order = 'YXZ';
-    scene.add(lent.group);
-    applyTheme();
-    renderer.compile(scene, camera);
-  };
-  function releaseCar(): void {
-    if (car === own) return;
-    const lent = car;
-    car.setSteer(0);
-    car.setAir(0);
-    scene.remove(lent.group);
-    fitOut(own);
-    scene.add(own.group);
-  }
-
   const dispose = (): void => {
-    // A car handed over from the drawing is not this world's to throw away.
-    releaseCar();
     scene.traverse((object) => {
       const { geometry, material } = object as THREE.Mesh;
       geometry?.dispose();
@@ -1730,5 +1672,5 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     return [...rows.values()].sort((a, b) => b.calls - a.calls || b.shown - a.shown);
   };
 
-  return { canvas, resize, applyTheme, setLight, draw, setReveal, adoptCar, releaseCar, mostDust, setScale, stats, census, dispose };
+  return { canvas, resize, applyTheme, setLight, draw, setReveal, mostDust, setScale, stats, census, dispose };
 }

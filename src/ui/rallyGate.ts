@@ -57,7 +57,9 @@ export function initRallyGate(host: RallyGateHost): RallyGate {
     let started = false;
     let lent: Handoff | null = null;
     try {
-      const { startRally } = await fetchGame();
+      const { readyToDrive, startRally } = await fetchGame();
+      // The car's model, if it has not come yet: the stage is built with it.
+      await readyToDrive();
       host.onStart();
       started = true;
       for (const el of behind) el.inert = true;

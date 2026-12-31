@@ -48,7 +48,7 @@ const { STAGES, buildStageOf } = await import('./stages');
 const { creaturesAt, newTrial } = await import('./stage');
 const { SKIES } = await import('./light');
 const { CAMERAS } = await import('./chase');
-const { createCar } = await import('../scene/carScene');
+const { readCarModel } = await import('./carModel.fixture');
 
 const saved = { window: globalThis.window, document: globalThis.document, getComputedStyle: globalThis.getComputedStyle, Element: globalThis.Element };
 beforeAll(() => {
@@ -87,6 +87,7 @@ describe.each(STAGES.map((def) => [def.name, def] as const))('the world for %s',
       dust: [],
       ghost: null,
       lamps: 1,
+      braking: 0,
     };
     expect(() => world.draw(view)).not.toThrow();
     world.applyTheme();
@@ -136,39 +137,31 @@ describe('the headlights', () => {
   });
 });
 
-describe("the drawing's car, handed over on the way in", () => {
-  it("is driven in place of the world's own, cockpit and all, dissolves in with the stage, and goes back whole", () => {
+describe("the stage's car, the model of the STI", () => {
+  it('comes up through the sheet, brakes, takes every camera, races its ghost, and is thrown away with the world', async () => {
     const stage = buildStageOf(STAGES[0]!);
-    const world = createWorld(stage, {});
-    const lent = createCar();
-    const parent = new THREE.Group();
-    parent.add(lent.group);
-    world.adoptCar(lent);
-    // It is in the world's scene now, not the drawing's, at road size.
-    expect(lent.group.parent).toBeInstanceOf(THREE.Scene);
-    expect(lent.group.scale.x).toBeCloseTo(4.6 / 100, 9);
+    const model = await readCarModel();
+    const world = createWorld(stage, { car: model });
     const trial = newTrial(stage);
     const view = {
-      car: trial.car, steer: 0.5, rolled: 0, dive: 0, lean: 0, lift: 0, air: 0, animals: [], lamps: 0,
+      car: trial.car, steer: 0.5, rolled: 3, dive: 0, lean: 0, lift: 0, air: 0, animals: [], lamps: 0, braking: 1,
       eye: { x: trial.car.x - 8, y: trial.car.y, height: 3 }, target: { x: trial.car.x, y: trial.car.y, height: 1 },
       fov: 40, dust: [], ghost: null, shift: [-0.2, 0.04] as const,
     };
+    // On the way in, the stage opening round it on the drawing's shot.
     world.setReveal(0, trial.car, 0);
     expect(() => world.draw(view)).not.toThrow();
     world.setReveal(30, trial.car, 0.5);
-    // The cockpit goes with it.
-    expect(() => world.draw({ ...view, camera: 'cockpit', shift: undefined })).not.toThrow();
-    const cockpitParts = lent.group.children.length;
+    expect(() => world.draw({ ...view, shift: undefined })).not.toThrow();
     world.setReveal(Infinity);
-    world.releaseCar();
-    expect(lent.group.parent).toBeNull();
-    expect(lent.group.children.length).toBe(cockpitParts - 1);
-    // Throwing the world away leaves the drawing's car alone (the cockpit is the world's, and goes with it).
+    for (const camera of [...CAMERAS, 'close'] as const) expect(() => world.draw({ ...view, camera, shift: undefined })).not.toThrow();
+    // In a jump, with the lamps on, and the ghost beside it.
+    const ghost = { x: trial.car.x + 3, y: trial.car.y + 1, heading: trial.car.heading, height: 0 };
+    expect(() => world.draw({ ...view, shift: undefined, air: 0.6, lamps: 1, ghost })).not.toThrow();
+    // The car's own parts are the world's to throw away; the model they came from is not.
     const disposed = vi.fn();
-    lent.group.traverse((o) => void (o as THREE.Mesh).geometry?.addEventListener('dispose', disposed));
-    world.adoptCar(lent);
+    for (const part of [...model.body.values(), ...model.wheel.values()]) (part.material as THREE.Material).addEventListener('dispose', disposed);
     world.dispose();
     expect(disposed).not.toHaveBeenCalled();
-    expect(lent.group.parent).toBeNull();
   });
 });
