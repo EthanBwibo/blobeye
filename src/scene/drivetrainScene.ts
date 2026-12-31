@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DRIVETRAIN, HALF_SHAFTS, type Solid } from '../car/drivetrain';
+import { boxUv, finish } from './surfaces';
 
 /** The drivetrain is drawn in a pass of its own, over the car, so the body never hides it. */
 export const XRAY_LAYER = 1;
@@ -25,9 +26,17 @@ function solidGeometry(solid: Solid): THREE.BufferGeometry {
     .translate(middle.x, middle.y, middle.z);
 }
 
+/** Shafts are thinner than this; anything stouter is a casing. */
+const SHAFT = 1.5;
+
 export function createDrivetrain(): Drivetrain {
+  const metal = (roughness: number) =>
+    new THREE.MeshStandardMaterial({ metalness: 1, roughness, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   const mat = {
-    gold: new THREE.MeshBasicMaterial({ polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
+    /** The engine, gearbox and differentials: cast metal. */
+    casting: finish(metal(0.55), 'cast', 1 / 3, 0.3),
+    /** The shafts: bare steel. */
+    shaft: finish(metal(0.32), 'brushed', 1 / 3, 0.15),
     line: new THREE.LineBasicMaterial(),
   };
   const group = new THREE.Group();
@@ -35,7 +44,7 @@ export function createDrivetrain(): Drivetrain {
 
   for (const solid of [...DRIVETRAIN.flatMap((part) => part.solids), ...HALF_SHAFTS]) {
     const geometry = solidGeometry(solid);
-    const mesh = new THREE.Mesh(geometry, mat.gold);
+    const mesh = new THREE.Mesh(geometry, solid.shape === 'rod' && solid.radius < SHAFT ? mat.shaft : mat.casting);
     mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 25), mat.line));
     group.add(mesh);
   }
@@ -43,6 +52,7 @@ export function createDrivetrain(): Drivetrain {
   const leaders = DRIVETRAIN.flatMap((part) => [new THREE.Vector3(...part.anchor), new THREE.Vector3(...part.labelAt)]);
   group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(leaders), mat.line));
   group.traverse((object) => object.layers.set(XRAY_LAYER));
+  boxUv(group, 1);
 
   return {
     group,
@@ -55,7 +65,8 @@ export function createDrivetrain(): Drivetrain {
       }
     },
     applyTheme(token) {
-      mat.gold.color = token('--gold');
+      mat.casting.color = token('--metal').multiplyScalar(0.9);
+      mat.shaft.color = token('--metal');
       mat.line.color = token('--ink');
     },
   };
