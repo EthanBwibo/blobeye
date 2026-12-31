@@ -120,9 +120,13 @@ The draws fell by 71%, and the median frame rate rose 18% at dusk and 35% at nig
 
 What limits it is still the main thread, but only just. From 10 s to 40 s of a dusk run it was busy 99.4% of the time against v2's 99.6%, with the script's share down from 79% to 71%. The graphics card's 3D engine went from 85% to 89% busy. It is nearly full, so more cuts in draws will buy less from here, and pixels start to count.
 
+That commit still drew the wheel nuts' ends and a small piece of the body in a white of three's own instead of chrome and paint, as 5 draws of their own. The next commit, `9389541`, puts them in their own materials, and the car is 108 draws a frame in the bench. A second set of 5 runs of each, at `9389541`, ran while another program kept the graphics card and two of the CPU's cores busy. Everything ran at about half the speed and the slowest frames there say nothing, but the gain held: 167 and 170 fps against v2's 118 and 121, faster in all 10 pairs by 38 to 45%. Kept in [`draw-calls-under-load.json`](draw-calls-under-load.json).
+
 The pictures are the same. In one task, a frame was drawn both this build's way and v2's way (the car part by part, the ground in two passes), at the same moment from the same camera. All 1,049,088 pixels were the same, at 4 moments: Naivasha at dusk (8 s and 30 s) and at night (20 s), and Hell's Gate at dusk (23 s).
 
 A raced ghost is see-through, so it is still drawn part by part: about 350 draws more while it is shown.
+
+The census after it, the same way: 105 draws a frame (93 to 133). The car is 65 of them. The four wheels take 28, 7 each: tyre, rim and spokes, their darker sides, chrome, metal, dark and their lines. The body and bonnet take 16, a draw for each material. Left as they were: the glass 8 (a shader of its own), the lenses 8 (see-through, two draws each), two sets of edges on parts that stay, the plates and the shadow. The stage is 34, the animals 5 and the sky and hills 4.
 
 ## One stall in a fresh browser, and its cause
 
