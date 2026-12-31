@@ -11,9 +11,20 @@ vi.setConfig({ testTimeout: 20_000 });
 
 vi.mock('three', async (load) => {
   const real = await load<typeof import('three')>();
-  /** Does everything a renderer is asked to, and draws nothing. */
+  /** Does everything a renderer is asked to, and draws nothing: what it is not given here, it does nothing for. */
   class WebGLRenderer {
+    constructor() {
+      return new Proxy(this, { get: (self, key) => (key in self ? self[key as keyof WebGLRenderer] : () => undefined) });
+    }
     domElement = {};
+    info = { autoReset: true, render: { calls: 0, triangles: 0 }, reset() {} };
+    xr = { enabled: false };
+    coordinateSystem = real.WebGLCoordinateSystem;
+    autoClear = true;
+    getDrawingBufferSize(into: { set(x: number, y: number): unknown }) {
+      into.set(800, 450);
+      return into;
+    }
     toneMapping = 0;
     toneMappingExposure = 1;
     setPixelRatio() {}
@@ -30,8 +41,6 @@ vi.mock('three', async (load) => {
   }
   return { ...real, WebGLRenderer };
 });
-// The studio's light is fetched from a file; there is none here, and the world does not need it to be built.
-vi.mock('../scene/studio', () => ({ lightStudio: () => undefined }));
 
 const { createWorld } = await import('./world');
 const { STAGES, buildStageOf } = await import('./stages');
@@ -106,12 +115,12 @@ describe('the headlights', () => {
         for (const one of m === undefined ? [] : Array.isArray(m) ? m : [m]) materials.add(one);
       });
     }
-    const lit = [...materials].filter((m) => m instanceof THREE.MeshBasicMaterial && m.customProgramCacheKey().startsWith('lamps'));
+    const lit = [...materials].filter((m) => m instanceof THREE.MeshStandardMaterial && m.customProgramCacheKey().startsWith('lamps'));
     expect(lit.length).toBeGreaterThan(10);
     const shader = {
-      uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.basic.uniforms),
-      vertexShader: THREE.ShaderLib.basic.vertexShader,
-      fragmentShader: THREE.ShaderLib.basic.fragmentShader,
+      uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.standard.uniforms),
+      vertexShader: THREE.ShaderLib.standard.vertexShader,
+      fragmentShader: THREE.ShaderLib.standard.fragmentShader,
     };
     lit[0]!.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
     expect(shader.vertexShader).toContain('vLampWorld = (modelMatrix * lampWorld).xyz;');
