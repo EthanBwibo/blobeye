@@ -1,14 +1,11 @@
 import * as THREE from 'three';
 
-/** Things that glow (the firing flashes and the exhaust pulses) are on this layer as well as their own. */
-export const GLOW_LAYER = 2;
-
 /** How small the glow is drawn against the picture, how far it spreads, and how bright it is laid back on. */
 const GLOW = { shrink: 4, spread: [1, 2.2], strength: 1.6 } as const;
 
 export interface Glow {
-  /** Draw what is on `GLOW_LAYER`, soften it and add it over the frame already drawn. */
-  render(scene: THREE.Scene, camera: THREE.Camera): void;
+  /** Draw the glowing things as `camera` sees them, soften them and add them over the frame already drawn. */
+  render(camera: THREE.Camera): void;
   /** Call after the renderer changes size. */
   resize(): void;
 }
@@ -29,7 +26,16 @@ const VERTEX = `
  * blurred and added over the frame. Nothing else is drawn twice, and the canvas keeps its own smoothing. The
  * canvas is see-through, so the glow also adds to its alpha: it shows over the paper behind, too.
  */
-export function createGlow(renderer: THREE.WebGLRenderer): Glow {
+export function createGlow(renderer: THREE.WebGLRenderer, sources: readonly THREE.Mesh[]): Glow {
+  // A stand-in for each glowing thing, in a scene of their own, so drawing them does not walk the whole scene.
+  const glowing = new THREE.Scene();
+  const standIns = sources.map((source) => {
+    const standIn = new THREE.Mesh(source.geometry, source.material);
+    standIn.matrixAutoUpdate = false;
+    standIn.matrixWorldAutoUpdate = false;
+    glowing.add(standIn);
+    return standIn;
+  });
   const target = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
   // The glowing things are flat discs and spheres seen from outside: they need no depth to be drawn alone.
   const [drawn, across] = [target(), target()];
@@ -92,16 +98,19 @@ export function createGlow(renderer: THREE.WebGLRenderer): Glow {
       drawn.setSize(w, h);
       across.setSize(w, h);
     },
-    render(scene, camera) {
-      const kept = { target: renderer.getRenderTarget(), autoClear: renderer.autoClear, alpha: renderer.getClearAlpha(), layers: camera.layers.mask, background: scene.background };
+    render(camera) {
+      sources.forEach((source, i) => {
+        const standIn = standIns[i]!;
+        standIn.visible = true;
+        for (let at: THREE.Object3D | null = source; at; at = at.parent) standIn.visible &&= at.visible;
+        standIn.matrixWorld.copy(source.matrixWorld);
+      });
+      const kept = { target: renderer.getRenderTarget(), autoClear: renderer.autoClear, alpha: renderer.getClearAlpha() };
       renderer.getClearColor(clear);
       renderer.setClearColor(0x000000, 0);
-      scene.background = null;
-      camera.layers.set(GLOW_LAYER);
       renderer.autoClear = true;
       renderer.setRenderTarget(drawn);
-      renderer.render(scene, camera);
-      camera.layers.mask = kept.layers;
+      renderer.render(glowing, camera);
       // Two rounds of blurring across and then down, the second wider, for a soft core and a long tail.
       for (const spread of GLOW.spread) {
         blur.uniforms.picture!.value = drawn.texture;
@@ -116,7 +125,6 @@ export function createGlow(renderer: THREE.WebGLRenderer): Glow {
       pass(add, kept.target);
       renderer.autoClear = kept.autoClear;
       renderer.setClearColor(clear, kept.alpha);
-      scene.background = kept.background;
     },
   };
 }

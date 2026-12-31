@@ -15,7 +15,7 @@ import { DRIVE_OFF_SHEET, ENGINE_FIRST_SHEET, NARROW_WIDTH, cameraAt, cameraDist
 import { createCar } from './carScene';
 import { lightStudio } from './studio';
 import { XRAY_LAYER, createDrivetrain } from './drivetrainScene';
-import { GLOW_LAYER, createGlow } from './glow';
+import { createGlow } from './glow';
 import { boxUv, finish } from './surfaces';
 import { levelFor } from '../game/quality';
 import type { Handoff } from './handoff';
@@ -65,7 +65,6 @@ export function createEngineScene(
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   // The firing flashes and the pulses glow, except on a device that says it is a weak one (as the game's lite level).
   const weak = levelFor('auto', { memory: (navigator as { deviceMemory?: number }).deviceMemory, cores: navigator.hardwareConcurrency }) === 'lite';
-  const glow = weak ? null : createGlow(renderer);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(cameraAt(0).fov, 1, 0.5, 400);
 
@@ -75,18 +74,18 @@ export function createEngineScene(
   const metal = (roughness: number) => new THREE.MeshStandardMaterial({ ...offset, metalness: 1, roughness });
   const mat = {
     /** The pistons. */
-    alloy: finish(metal(0.42), 'cast', 1.2, 0.12),
+    alloy: finish(metal(0.42), 'cast', 1.2, 0.06),
     /** The rods, the crankshaft and the bolts. */
-    steel: finish(metal(0.3), 'brushed', 1.2, 0.1),
+    steel: finish(metal(0.3), 'brushed', 1.2, 0.05),
     /** The rocker covers, and the headers, rougher with heat. */
-    casting: finish(metal(0.6), 'cast', 1.2, 0.25),
-    pipe: finish(metal(0.5), 'brushed', 1.2, 0.12),
+    casting: finish(metal(0.6), 'cast', 1.2, 0.1),
+    pipe: finish(metal(0.5), 'brushed', 1.2, 0.05),
     ghost: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide }),
     line: new THREE.LineBasicMaterial(),
     soft: new THREE.LineBasicMaterial({ transparent: true, opacity: 0.45 }),
     hull: new THREE.MeshBasicMaterial({ side: THREE.BackSide }),
     /** The crank pins and the collector, picked out in gold as the drawing always had them. */
-    gold: finish(metal(0.32), 'cast', 1.2, 0.1),
+    gold: finish(metal(0.32), 'cast', 1.2, 0.05),
     fire: new THREE.MeshBasicMaterial(),
   };
 
@@ -154,7 +153,6 @@ export function createEngineScene(
       new THREE.CircleGeometry(0.44, 32),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }),
     );
-    flash.layers.enable(GLOW_LAYER);
     flash.rotation.y = Math.PI / 2;
     flash.position.set(c.side * 1.76, 0, c.z);
     engine.add(flash);
@@ -238,11 +236,12 @@ export function createEngineScene(
   const collector = part(new THREE.SphereGeometry(0.2, 20, 14), mat.gold, null);
   const pulses = CYLINDERS.map(() => {
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), mat.fire);
-    m.layers.enable(GLOW_LAYER);
     m.visible = false;
     engine.add(m);
     return m;
   });
+
+  const glow = weak ? null : createGlow(renderer, [...flashes, ...pulses]);
 
   function setHeaders(mode: HeaderMode): void {
     pipes.unequal.visible = mode === 'unequal';
@@ -438,7 +437,7 @@ export function createEngineScene(
       camera.layers.set(0);
       renderer.autoClear = true;
     }
-    if (glow && engine.visible && (pulses.some((p) => p.visible) || flashes.some((f) => f.material.opacity > 0))) glow.render(scene, camera);
+    if (glow && engine.visible && (pulses.some((p) => p.visible) || flashes.some((f) => f.material.opacity > 0))) glow.render(camera);
     labels.parts.forEach((label, i) => {
       scratch.copy(drivetrain.labelPoints[i]!).applyMatrix4(drivetrain.group.matrixWorld);
       pin(label, xray > 0.75);
