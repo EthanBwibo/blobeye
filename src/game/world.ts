@@ -298,13 +298,33 @@ const SURFACE_NORMAL = (s: Surface) => `
 const reflectorGain = { value: 9 };
 
 /**
- * Have the headlights light a material: it is drawn this many times brighter where they fall, at most. With
- * a `surface`, it also has the grain of the ground (`SURFACES`).
+ * The water's reflection: what stands over it, drawn from under the water's surface (`reflect` in
+ * `createWorld`), and how to find a place's own point in that picture. Shown only near the water.
  */
-function litByLamps<M extends THREE.Material>(material: M, gain: number | 'reflector' = 3.2, surface?: Surface): M {
+const mirror = {
+  mirrorMap: { value: null as THREE.Texture | null },
+  mirrorMatrix: { value: new THREE.Matrix4() },
+  mirrorOn: { value: 0 },
+};
+/** Over the water's own colour, more of the reflection the flatter it is seen, rippled by its surface. */
+const MIRROR_GLSL = `
+  if (mirrorOn > 0.0) {
+    vec4 inMirror = mirrorMatrix * vec4(vLampWorld, 1.0);
+    vec2 ripple = (vec2(surfaceHeight(vLampWorld.xz * 1.7), surfaceHeight(vLampWorld.zx * 1.3 + 5.0)) - 0.5) * 0.03;
+    vec3 seen = texture2D(mirrorMap, inMirror.xy / inMirror.w + ripple).rgb;
+    float grazing = 1.0 - max(normalize(cameraPosition - vLampWorld).y, 0.0);
+    outgoingLight = mix(outgoingLight, seen, mirrorOn * (0.3 + 0.55 * grazing * grazing * grazing));
+  }
+`;
+
+/**
+ * Have the headlights light a material: it is drawn this many times brighter where they fall, at most. With
+ * a `surface`, it also has the grain of the ground (`SURFACES`); `mirrored`, the water's reflection.
+ */
+function litByLamps<M extends THREE.Material>(material: M, gain: number | 'reflector' = 3.2, surface?: Surface, mirrored = false): M {
   const gainGlsl = gain === 'reflector' ? 'lampGain' : gain.toFixed(2);
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, lamp, reveal, gain === 'reflector' ? { lampGain: reflectorGain } : {});
+    Object.assign(shader.uniforms, lamp, reveal, gain === 'reflector' ? { lampGain: reflectorGain } : {}, mirrored ? mirror : {});
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLampWorld;').replace(
       '#include <project_vertex>',
       `#include <project_vertex>
@@ -315,8 +335,11 @@ function litByLamps<M extends THREE.Material>(material: M, gain: number | 'refle
       vLampWorld = (modelMatrix * lampWorld).xyz;`,
     );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${LAMP_GLSL}\n${REVEAL_GLSL}${gain === 'reflector' ? '\nuniform float lampGain;' : ''}${surface ? SURFACE_GLSL(surface) : ''}`)
-      .replace('#include <opaque_fragment>', `outgoingLight *= 1.0 + lampGlow() * ${gainGlsl};\noutgoingLight = revealed(outgoingLight);\n#include <opaque_fragment>`);
+      .replace(
+        '#include <common>',
+        `#include <common>\n${LAMP_GLSL}\n${REVEAL_GLSL}${gain === 'reflector' ? '\nuniform float lampGain;' : ''}${surface ? SURFACE_GLSL(surface) : ''}${mirrored ? '\nuniform sampler2D mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn;' : ''}`,
+      )
+      .replace('#include <opaque_fragment>', `outgoingLight *= 1.0 + lampGlow() * ${gainGlsl};\n${mirrored ? MIRROR_GLSL : ''}outgoingLight = revealed(outgoingLight);\n#include <opaque_fragment>`);
     if (surface) {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <color_fragment>', SURFACE_COLOUR(surface))
@@ -324,7 +347,7 @@ function litByLamps<M extends THREE.Material>(material: M, gain: number | 'refle
         .replace('#include <normal_fragment_maps>', SURFACE_NORMAL(surface));
     }
   };
-  const key = `lamps-${gain}${surface ? `-${Object.values(surface).join('-')}` : ''}`;
+  const key = `lamps-${gain}${surface ? `-${Object.values(surface).join('-')}` : ''}${mirrored ? '-mirror' : ''}`;
   material.customProgramCacheKey = () => key;
   return material;
 }
@@ -647,6 +670,43 @@ function glowMaterial(): THREE.ShaderMaterial {
   });
 }
 
+/** The headlights' beams in the air: how far they reach, how wide they are there, and how far they dip, in metres and radians. */
+const CONE = { length: 26, radius: 3.4, dip: 0.035 } as const;
+
+/** The beams: faint, brightest by the lamps and towards their middles, fading out before the cone ends and where it meets the ground. */
+function coneMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { tint: { value: new THREE.Color(1, 0.93, 0.8).multiplyScalar(0.07) } },
+    vertexShader: `
+      varying float vAlong;
+      varying vec3 vWorld;
+      varying vec3 vNormal;
+      void main() {
+        vAlong = position.x / ${CONE.length.toFixed(1)};
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vWorld = world.xyz;
+        vNormal = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }`,
+    fragmentShader: `
+      uniform vec3 tint;
+      varying float vAlong;
+      varying vec3 vWorld;
+      varying vec3 vNormal;
+      void main() {
+        float fall = pow(1.0 - clamp(vAlong, 0.0, 1.0), 2.2) * smoothstep(0.0, 0.06, vAlong);
+        float middle = pow(abs(dot(normalize(vNormal), normalize(cameraPosition - vWorld))), 1.6);
+        float above = smoothstep(0.0, 0.5, vWorld.y);
+        gl_FragColor = vec4(tint * fall * middle * above, 1.0);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+  });
+}
+
 /** Where the lamps are on the car, in metres from its middle: ahead, to the right, up, and which way each shines (1 forward, -1 back). */
 const LAMPS = [
   [2.28, 0.6, 0.66, 1],
@@ -657,7 +717,7 @@ const LAMPS = [
 
 export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   const quality = options.quality ?? 'standard';
-  const { mostDust, antialias, bloom, shadow: casts } = QUALITY[quality];
+  const { mostDust, antialias, bloom, shadow: casts, shafts, reflection } = QUALITY[quality];
   // See-through, so the drawing sheet can show through the stage on the way in. The edges are smoothed in
   // the picture the stage is drawn into (`post.ts`), not on the screen.
   const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' });
@@ -665,7 +725,7 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   renderer.info.autoReset = false;
   let scale = 1;
   renderer.setPixelRatio(drawnRatio(quality, window.devicePixelRatio));
-  const picture = createPost(renderer, { bloom, samples: antialias ? 4 : 0 });
+  const picture = createPost(renderer, { bloom, shafts, samples: antialias ? 4 : 0 });
   const canvas = renderer.domElement;
   const scene = new THREE.Scene();
   const fog = new THREE.Fog(0, SKIES.dusk.fog.near, SKIES.dusk.fog.far);
@@ -681,10 +741,20 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   /**
    * Painted on the ground, with the grain of what it is (`SURFACES`): drawn first, in order, and never in the
    * way of anything standing on it. In one pass: three draws a see-through, two-sided material twice, its far
-   * side and then its near one, and the far side of the ground is never in view.
+   * side and then its near one, and the far side of the ground is never in view. Not in the water's
+   * reflection, which shows only what stands over it.
    */
-  const ground = (surface: Surface, options: THREE.MeshStandardMaterialParameters = {}) =>
-    litByLamps(new THREE.MeshStandardMaterial({ roughness: surface.roughness, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, ...options }), 3.2, surface);
+  const onGround = new Set<THREE.Material>();
+  const ground = (surface: Surface, options: THREE.MeshStandardMaterialParameters = {}, mirrored = false) => {
+    const material = litByLamps(
+      new THREE.MeshStandardMaterial({ roughness: surface.roughness, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, ...options }),
+      3.2,
+      surface,
+      mirrored,
+    );
+    onGround.add(material);
+    return material;
+  };
   const mat = {
     sky: skyMaterial(),
     farHills: dithered(far({ fog: false, depthWrite: false, side: THREE.DoubleSide })),
@@ -703,7 +773,7 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     ink: flat({ roughness: 0.6 }),
     paper: flat({ roughness: 0.6 }),
     gold: flat({ roughness: 0.45, metalness: 0.3 }),
-    water: ground(SURFACES.water),
+    water: ground(SURFACES.water, {}, reflection),
     gully: ground(SURFACES.mud),
     plank: ground(SURFACES.wood),
     post: flat({ roughness: 0.7 }),
@@ -1208,6 +1278,39 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   glows.visible = false;
   scene.add(glows);
 
+  // --- The headlights' beams in the night air: two soft cones from the lamps, brightest near them
+  const cones = new THREE.Mesh(
+    joined(
+      [-0.6, 0.6].map((side) =>
+        new THREE.ConeGeometry(CONE.radius, CONE.length, 18, 1, true)
+          .translate(0, -CONE.length / 2, 0)
+          .rotateZ(Math.PI / 2 - CONE.dip)
+          .translate(0, 0, side),
+      ),
+    ),
+    coneMaterial(),
+  );
+  cones.geometry.computeVertexNormals();
+  cones.frustumCulled = false;
+  cones.renderOrder = 7;
+  cones.visible = false;
+  cones.rotation.order = 'YXZ';
+  scene.add(cones);
+
+  // --- The water's reflection: the scene again from under the water, without the ground, into a small picture
+  const GROUND = 1;
+  camera.layers.enable(GROUND);
+  scene.traverse((object) => {
+    const { material } = object as THREE.Mesh;
+    if (material && !Array.isArray(material) && onGround.has(material)) object.layers.set(GROUND);
+  });
+  sunShadow.layers.set(GROUND);
+  /** Where the water is: the middle of the ford and of every splash. */
+  const pools = [...(hasWater ? [(water.from + water.to) / 2] : []), ...patches.filter((p) => p.kind === 'splash').map((p) => (p.from + p.to) / 2)].map((d) => roadFrame(stage, d));
+  const below = new THREE.PerspectiveCamera();
+  const mirrored = reflection && pools.length ? new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }) : null;
+  mirror.mirrorMap.value = mirrored?.texture ?? null;
+
   // --- What the car's paint and the stage's shiny things reflect: the stage's own sky, made into an
   // environment whenever its colours or the time of day change.
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -1464,18 +1567,64 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
       uniforms.brightness!.value = Math.max(0.2, view.lamps);
     }
 
+    // The beams in the air, at night with the lamps on. Not on the way in, where they would light the sheet.
+    cones.visible = shafts && sky.dark && view.lamps >= 1 && !revealing;
+    if (cones.visible) {
+      cones.position.set(at.x + ax * 2.2, view.lift + 0.66, at.y + ay * 2.2);
+      cones.rotation.set(0, -at.heading, 0);
+    }
+
     renderer.info.reset();
+    camera.updateMatrixWorld();
+    // The water, reflecting, when the car is near it: faded in from 140 m to 90 m.
+    const nearest = Math.min(Infinity, ...pools.map((p) => Math.hypot(p.x - eye.x, p.y - eye.y)));
+    mirror.mirrorOn.value = mirrored && !revealing ? 1 - THREE.MathUtils.smoothstep(nearest, 90, 140) : 0;
+    if (mirrored && mirror.mirrorOn.value > 0) reflect(mirrored);
+
+    // The sun's shafts: where the sun is on the screen, and how squarely the camera faces it.
+    if (shafts && sky.shafts > 0) {
+      sunOnScreen.copy(SUN).multiplyScalar(1000).add(camera.position).project(camera);
+      const facing = camera.getWorldDirection(sunWay).dot(SUN);
+      picture.setSun(sunOnScreen.x * 0.5 + 0.5, sunOnScreen.y * 0.5 + 0.5, sky.shafts * THREE.MathUtils.smoothstep(facing, 0.1, 0.6));
+    } else picture.setSun(0, 0, 0);
     // On the way in there is no glow: the sheet shows through, and a glow there would light it.
     picture.render(scene, camera, !revealing);
   };
 
+  const sunOnScreen = new THREE.Vector3();
+  const sunWay = new THREE.Vector3();
+  /** The scene from under the water's surface (flat, at the height of the ground), into `into`: as Reflector in three's examples. */
+  const reflect = (into: THREE.WebGLRenderTarget): void => {
+    const width = Math.max(1, drawn.x >> 2);
+    const height = Math.max(1, drawn.y >> 2);
+    if (into.width !== width || into.height !== height) into.setSize(width, height);
+    // The camera turned over in the water: its place, the way it looks and its up all mirrored in the surface.
+    const way = camera.getWorldDirection(sunWay);
+    below.position.set(camera.position.x, -camera.position.y, camera.position.z);
+    below.up.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    below.up.y = -below.up.y;
+    below.lookAt(below.position.x + way.x, below.position.y - way.y, below.position.z + way.z);
+    below.updateMatrixWorld();
+    below.projectionMatrix.copy(camera.projectionMatrix);
+    below.projectionMatrix.elements[8]! *= -1;
+    below.projectionMatrix.elements[12]! *= -1;
+    mirror.mirrorMatrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(below.projectionMatrix).multiply(below.matrixWorldInverse);
+    const shown = mirror.mirrorOn.value;
+    mirror.mirrorOn.value = 0;
+    renderer.setRenderTarget(into);
+    renderer.render(scene, below);
+    mirror.mirrorOn.value = shown;
+  };
+
   // Have the shaders ready before the first frame, so the cut into the stage does not stutter: those of
-  // what is hidden at first too (the animals, the lamps' glow), and the picture's own steps.
-  const hidden = [glows, ...Object.values(flocks).flat()];
+  // what is hidden at first too (the animals, the lamps' glow and beams), and the picture's own steps.
+  const hidden = [glows, cones, ...Object.values(flocks).flat()];
   for (const object of hidden) object.visible = true;
   renderer.compile(scene, camera);
   for (const object of hidden) object.visible = false;
   picture.warm();
+  // The water's reflection too: drawn once now, not first as the car comes near the water.
+  if (mirrored) reflect(mirrored);
 
   const setReveal = (reach: number, at: { x: number; y: number } = { x: 0, y: 0 }, farShow = 1): void => {
     const whole = !Number.isFinite(reach);
@@ -1530,6 +1679,8 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
       for (const m of material === undefined ? [] : Array.isArray(material) ? material : [material]) m.dispose();
     });
     for (const old of environments) old.dispose();
+    mirrored?.dispose();
+    mirror.mirrorMap.value = null;
     pmrem.dispose();
     skyBox.traverse((object) => (object as THREE.Mesh).geometry?.dispose());
     skyGround.dispose();

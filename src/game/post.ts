@@ -57,6 +57,30 @@ const UP = `
   }`;
 
 /**
+ * Shafts of sunlight: each point of a small picture looks back along the way to the sun and adds up how much
+ * bright sky it passes, less with each step, so whatever stands in front of the sun casts a ray of shade.
+ */
+const SHAFTS = `
+  uniform sampler2D source;
+  uniform vec2 sunAt;
+  varying vec2 vUv;
+  void main() {
+    vec2 step = (sunAt - vUv) * (0.9 / 28.0);
+    vec2 at = vUv;
+    float fade = 1.0;
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 28; i++) {
+      at += step;
+      // At the picture's own size: a loop of reads that need no slopes is quicker for the card to build.
+      vec3 c = textureLod(source, clamp(at, 0.0, 1.0), 0.0).rgb;
+      float most = max(c.r, max(c.g, c.b));
+      sum += c * smoothstep(0.75, 1.15, most) * fade;
+      fade *= 0.94;
+    }
+    gl_FragColor = vec4(sum / 28.0, 1.0);
+  }`;
+
+/**
  * The picture as it reaches the screen: the glow added, tone mapped (Khronos PBR Neutral, which leaves colours
  * below white nearly as they are, so the stage's colours survive), then graded: lift, gamma and gain on each
  * channel, saturation, and a little darkening at the corners. The picture's alpha is kept, for the way in.
@@ -65,6 +89,8 @@ const FINAL = `
   uniform sampler2D scene;
   uniform sampler2D glow;
   uniform float glowing;
+  uniform sampler2D shafts;
+  uniform float shafting;
   uniform vec3 lift;
   uniform vec3 gamma;
   uniform vec3 gain;
@@ -74,7 +100,7 @@ const FINAL = `
   #include <tonemapping_pars_fragment>
   void main() {
     vec4 seen = texture2D(scene, vUv);
-    vec3 c = seen.rgb + texture2D(glow, vUv).rgb * glowing;
+    vec3 c = seen.rgb + texture2D(glow, vUv).rgb * glowing + texture2D(shafts, vUv).rgb * shafting;
     c = NeutralToneMapping(c);
     c = pow(max(c * gain + lift * (1.0 - c), 0.0), 1.0 / gamma);
     float grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -91,6 +117,8 @@ export interface Post {
   /** Match the screen's drawing size, in pixels. */
   setSize(width: number, height: number): void;
   setGrade(grade: Grade): void;
+  /** Where the sun is on the screen (0 to 1 across and up, and may be off it), and how strongly its shafts show: 0 for none. */
+  setSun(x: number, y: number, strength: number): void;
   /**
    * Draw every step once, into the pictures each draws into, so the graphics card has built their shaders
    * before the first frame that needs them. `compile` is not enough: some cards only build a shader on its
@@ -100,7 +128,7 @@ export interface Post {
   dispose(): void;
 }
 
-export function createPost(renderer: THREE.WebGLRenderer, { bloom, samples }: { bloom: boolean; samples: number }): Post {
+export function createPost(renderer: THREE.WebGLRenderer, { bloom, shafts: shafted, samples }: { bloom: boolean; shafts: boolean; samples: number }): Post {
   // Room above white needs pictures of half floats; a graphics card that cannot draw into them gets bytes, and no glow to speak of.
   const extensions = renderer.extensions;
   const type = extensions.has('EXT_color_buffer_float') || extensions.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
@@ -108,6 +136,8 @@ export function createPost(renderer: THREE.WebGLRenderer, { bloom, samples }: { 
     new THREE.WebGLRenderTarget(width, height, { type, depthBuffer: depth, samples: msaa, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   const picture = target(1, 1, true, samples);
   const steps = bloom ? Array.from({ length: BLOOM_STEPS }, () => target(1, 1, false)) : [];
+  /** The sun's shafts, at a quarter of the screen's size each way. */
+  const rays = shafted ? target(1, 1, false) : null;
 
   // One triangle that covers the screen.
   const shape = new THREE.BufferGeometry();
@@ -120,10 +150,13 @@ export function createPost(renderer: THREE.WebGLRenderer, { bloom, samples }: { 
   };
   const down = quad(DOWN, { source: { value: null }, texel: { value: new THREE.Vector2() }, threshold: { value: 1 } });
   const up = quad(UP, { source: { value: null }, texel: { value: new THREE.Vector2() } }, THREE.AdditiveBlending);
+  const shafts = quad(SHAFTS, { source: { value: picture.texture }, sunAt: { value: new THREE.Vector2() } });
   const final = quad(FINAL, {
     scene: { value: picture.texture },
     glow: { value: steps[0]?.texture ?? null },
     glowing: { value: 0 },
+    shafts: { value: rays?.texture ?? null },
+    shafting: { value: 0 },
     toneMappingExposure: { value: 1 },
     lift: { value: new THREE.Vector3() },
     gamma: { value: new THREE.Vector3(1, 1, 1) },
@@ -133,10 +166,12 @@ export function createPost(renderer: THREE.WebGLRenderer, { bloom, samples }: { 
   });
   const u = (mesh: THREE.Mesh) => (mesh.material as THREE.ShaderMaterial).uniforms;
   let strength = 0;
+  let sunStrength = 0;
 
   const setSize = (width: number, height: number): void => {
     picture.setSize(Math.max(1, width), Math.max(1, height));
     steps.forEach((step, i) => step.setSize(Math.max(1, width >> (i + 1)), Math.max(1, height >> (i + 1))));
+    rays?.setSize(Math.max(1, width >> 2), Math.max(1, height >> 2));
   };
 
   const pass = (mesh: THREE.Mesh, into: THREE.WebGLRenderTarget | null): void => {
@@ -168,6 +203,9 @@ export function createPost(renderer: THREE.WebGLRenderer, { bloom, samples }: { 
       }
       renderer.autoClear = autoClear;
     }
+    const shafting = glow && rays !== null && sunStrength > 0;
+    if (shafting) pass(shafts, rays);
+    u(final).shafting!.value = shafting ? sunStrength : 0;
     u(final).glowing!.value = glowing ? strength : 0;
     pass(final, null);
   };
@@ -182,11 +220,17 @@ export function createPost(renderer: THREE.WebGLRenderer, { bloom, samples }: { 
     strength = grade.bloom;
   };
 
+  const setSun = (x: number, y: number, power: number): void => {
+    u(shafts).sunAt!.value.set(x, y);
+    sunStrength = power;
+  };
+
   const dispose = (): void => {
     picture.dispose();
     for (const step of steps) step.dispose();
+    rays?.dispose();
     shape.dispose();
-    for (const mesh of [down, up, final]) (mesh.material as THREE.Material).dispose();
+    for (const mesh of [down, up, shafts, final]) (mesh.material as THREE.Material).dispose();
   };
 
   const warm = (): void => {
@@ -196,9 +240,10 @@ export function createPost(renderer: THREE.WebGLRenderer, { bloom, samples }: { 
       u(up).source!.value = steps[1]!.texture;
       pass(up, steps[0]!);
     }
+    if (rays) pass(shafts, rays);
     // The picture is still empty, so this draws nothing that can be seen.
     pass(final, null);
   };
 
-  return { render, setSize, setGrade, warm, dispose };
+  return { render, setSize, setGrade, setSun, warm, dispose };
 }

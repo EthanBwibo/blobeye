@@ -11,8 +11,8 @@ describe('the levels', () => {
     expect(drawnRatio('lite', 2.8125)).toBe(0.85);
     expect(QUALITY.lite).toMatchObject({ antialias: false, bush: 0.5, mostDust: 160, dustRate: 0.45 });
     // And it leaves out what costs a phone most: the glow and the car's shadow from the sun.
-    expect(QUALITY.lite).toMatchObject({ bloom: false, shadow: false });
-    expect(QUALITY.standard).toMatchObject({ bloom: true, shadow: true });
+    expect(QUALITY.lite).toMatchObject({ bloom: false, shadow: false, shafts: false, reflection: false });
+    expect(QUALITY.standard).toMatchObject({ bloom: true, shadow: true, shafts: true, reflection: true });
   });
 
   it('draw a dense screen more finely as they go up, and never more finely than the screen', () => {
