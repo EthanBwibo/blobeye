@@ -142,3 +142,16 @@ So `warmCalls` (`src/game/rally.ts`) paints the stage's fullest call before the 
 - Nothing holds the frame rate to the screen's here. In a normal window it is held to the screen's 60 a second, so 191 fps means a frame takes about a third of the 16.7 ms it has.
 - The page is built behind the stage but not drawn, as when it is played. The stage drives its own car, the same model as the drawing's, with no drive off the sheet.
 - The top ten reads the shared board once a run, as it does in play.
+
+## The sound on its own thread
+
+The exhaust moved from a `ScriptProcessorNode`, which ran on the main thread, to an AudioWorklet on the audio thread, and a `?bench` run now plays it, as a player has it. Measured with `node scripts/bench.mjs --runs 5 --against afc8ab6 --fresh --label audio-worklet`: this build at `7236006`, with the sound playing, against `afc8ab6` before it, silent (it had no way to start the sound in a benchmark). Kept in [`audio-worklet.json`](audio-worklet.json).
+
+| Naivasha | build | fps, median (range) | p95 ms, median (range) | p99 ms | slowest frame ms |
+| --- | --- | --- | --- | --- | --- |
+| dusk | worklet, sound on | 257 (212 to 309) | 5.6 (5.0 to 6.9) | 6.7 | 13.9 |
+| dusk | before, silent | 221 (166 to 306) | 6.7 (5.2 to 8.7) | 8.1 | 19.1 |
+| night | worklet, sound on | 267 (220 to 300) | 6.0 (5.2 to 6.3) | 7.3 | 15.9 |
+| night | before, silent | 226 (206 to 315) | 6.3 (5.1 to 6.9) | 7.5 | 14.6 |
+
+No cost to the frame rate: playing the sound, this build was faster in 7 of the 10 pairs (by 1 to 28%) and slower in 3 (by 2 to 5%), within the 30% that runs of one build differ by on this laptop. The medians' gap is that spread, not a gain.
