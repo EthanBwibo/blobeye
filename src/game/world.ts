@@ -1184,7 +1184,6 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   scene.add(sunlight, sunlight.target);
   const sunShadow = new THREE.Mesh(new THREE.PlaneGeometry(24, 24).rotateX(-Math.PI / 2), sunShadowMaterial());
   sunShadow.frustumCulled = false;
-  sunShadow.visible = casts;
   scene.add(sunShadow);
   const shadowAt = sunShadow.material.uniforms;
 
@@ -1420,14 +1419,15 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     const pixels = canvas.height / (2 * Math.tan((view.fov * Math.PI) / 360));
     mat.dust.uniforms.pixels!.value = pixels;
 
-    // The shadow from the sun, on the ground under the car.
-    if (casts) {
+    // The shadow from the sun, on the ground under the car. Not on the way in: there is no ground to fall on yet.
+    sunShadow.visible = casts && !revealing;
+    if (sunShadow.visible) {
       sunShadow.position.set(at.x, view.lift - view.air + 0.03, at.y);
       shadowAt.centre!.value.set(at.x, at.y);
       shadowAt.ahead!.value.set(ax, ay);
     }
-    // The lamps, seen from outside the car.
-    glows.visible = view.lamps > 0 && near === NEAR.outside;
+    // The lamps, seen from outside the car. Not on the way in, where they would light the sheet.
+    glows.visible = view.lamps > 0 && near === NEAR.outside && !revealing;
     if (glows.visible) {
       LAMPS.forEach(([along, right, up, way], i) => {
         glowAt.setXYZ(i, at.x + ax * along - ay * right, view.lift + up, at.y + ay * along + ax * right);
