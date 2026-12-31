@@ -17,6 +17,7 @@ import { lightStudio } from './studio';
 import { XRAY_LAYER, createDrivetrain } from './drivetrainScene';
 import { createGlow } from './glow';
 import { boxUv, finish } from './surfaces';
+import { CAR_SCALE, PART_NAMES, PART_TAGS, createEngineParts, tagShown, type EnginePart } from './engineParts';
 import { levelFor } from '../game/quality';
 import type { Handoff } from './handoff';
 
@@ -51,6 +52,8 @@ export interface SceneLabels {
   front: HTMLElement;
   /** A name for each part of the drivetrain, in the order of `DRIVETRAIN`. Empty where there is no X-ray sheet. */
   parts: HTMLElement[];
+  /** A name for each of the engine's breathing and timing parts, keyed as in `PART_TAGS`. */
+  engineParts: Record<EnginePart, HTMLElement>;
 }
 
 const HEAD_X = 1.95;
@@ -89,8 +92,6 @@ export function createEngineScene(
     fire: new THREE.MeshBasicMaterial(),
   };
 
-  // The car is built 100 units long. Scale it so the engine, which is drawn at its own size, fits the engine bay.
-  const CAR_SCALE = 0.273;
   const carCentre = new THREE.Vector3(...CAR_CENTRE).sub(new THREE.Vector3(...ENGINE_BAY)).multiplyScalar(CAR_SCALE);
 
   // `rig` turns the car and engine together about the middle of the car.
@@ -234,6 +235,9 @@ export function createEngineScene(
   tube(curve([collectorAt.equal, v(0, -1.58, -1.7), v(0, -1.5, -2.7)]), pipes.equal, 0.13);
 
   const collector = part(new THREE.SphereGeometry(0.2, 20, 14), mat.gold, null);
+
+  // The turbo, the intercooler, the intake manifold and the timing belt cover.
+  engine.add(createEngineParts(mat).group);
   const pulses = CYLINDERS.map(() => {
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), mat.fire);
     m.visible = false;
@@ -422,6 +426,10 @@ export function createEngineScene(
     });
     collector.scale.setScalar(collectorHit ? 1.5 : 1);
     place(labels.front, 0, -0.1, 2.35, showLabels);
+    for (const name of PART_NAMES) {
+      const tag = PART_TAGS[name];
+      place(labels.engineParts[name], tag.at[0], tag.at[1], tag.at[2], showLabels && tagShown(tag, sheet));
+    }
 
     if (!reducedMotion) {
       const shake = 0.012 * (1 + ((state.rpm - 850) / 6150) * 3);
