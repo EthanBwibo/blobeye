@@ -1623,6 +1623,8 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   renderer.compile(scene, camera);
   for (const object of hidden) object.visible = false;
   picture.warm();
+  // The water's reflection too: drawn once now, not first as the car comes near the water.
+  if (mirrored) reflect(mirrored);
 
   const setReveal = (reach: number, at: { x: number; y: number } = { x: 0, y: 0 }, farShow = 1): void => {
     const whole = !Number.isFinite(reach);
