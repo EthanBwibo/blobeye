@@ -91,8 +91,12 @@ export interface Post {
   /** Match the screen's drawing size, in pixels. */
   setSize(width: number, height: number): void;
   setGrade(grade: Grade): void;
-  /** The materials it draws with, for compiling before the first frame. */
-  quads: THREE.Mesh[];
+  /**
+   * Draw every step once, into the pictures each draws into, so the graphics card has built their shaders
+   * before the first frame that needs them. `compile` is not enough: some cards only build a shader on its
+   * first draw.
+   */
+  warm(): void;
   dispose(): void;
 }
 
@@ -185,5 +189,16 @@ export function createPost(renderer: THREE.WebGLRenderer, { bloom, samples }: { 
     for (const mesh of [down, up, final]) (mesh.material as THREE.Material).dispose();
   };
 
-  return { render, setSize, setGrade, quads: bloom ? [down, up, final] : [final], dispose };
+  const warm = (): void => {
+    if (steps.length > 1) {
+      u(down).source!.value = picture.texture;
+      pass(down, steps[0]!);
+      u(up).source!.value = steps[1]!.texture;
+      pass(up, steps[0]!);
+    }
+    // The picture is still empty, so this draws nothing that can be seen.
+    pass(final, null);
+  };
+
+  return { render, setSize, setGrade, warm, dispose };
 }

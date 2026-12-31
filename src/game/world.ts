@@ -1469,12 +1469,13 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     picture.render(scene, camera, !revealing);
   };
 
-  // Have the shaders ready before the first frame, so the cut into the stage does not stutter.
+  // Have the shaders ready before the first frame, so the cut into the stage does not stutter: those of
+  // what is hidden at first too (the animals, the lamps' glow), and the picture's own steps.
+  const hidden = [glows, ...Object.values(flocks).flat()];
+  for (const object of hidden) object.visible = true;
   renderer.compile(scene, camera);
-  const postScene = new THREE.Scene();
-  postScene.add(...picture.quads);
-  renderer.compile(postScene, camera);
-  postScene.clear();
+  for (const object of hidden) object.visible = false;
+  picture.warm();
 
   const setReveal = (reach: number, at: { x: number; y: number } = { x: 0, y: 0 }, farShow = 1): void => {
     const whole = !Number.isFinite(reach);
