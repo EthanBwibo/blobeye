@@ -91,7 +91,8 @@ describe('the light', () => {
   });
   it('is dark only at night, where the car is lit low and the headlights do the work', () => {
     expect(LIGHTS.filter((light) => SKIES[light].dark)).toEqual(['night']);
-    expect(SKIES.night.exposure).toBeLessThan(SKIES.dusk.exposure);
+    expect(SKIES.night.sunlight).toBeLessThan(SKIES.dusk.sunlight);
+    expect(SKIES.night.grade.bloom).toBeGreaterThan(SKIES.dusk.grade.bloom);
     expect(lampStrength('night', true)).toBe(1);
     expect(lampStrength('night', false)).toBe(0);
     // By day the lamps are on, but the sun is brighter: hardly a mark on the road.

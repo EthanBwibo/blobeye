@@ -19,17 +19,26 @@ export interface QualitySpec {
   mostDust: number;
   /** The share of the full rate dust is thrown up at, so a smaller cloud still leaves as long a trail. */
   dustRate: number;
+  /** Whether what is brighter than white glows: the lamps at night, the sun low in the sky. */
+  bloom: boolean;
+  /** Whether the car casts a soft shadow away from the sun, beside the one under it. */
+  shadow: boolean;
+  /** Whether light hangs in the air: the headlights' beams at night, the sun's shafts at dawn. */
+  shafts: boolean;
+  /** Whether the water near the car reflects what stands over it. */
+  reflection: boolean;
 }
 
 /**
- * Standard is what a laptop has always drawn, so the v1 baseline in `docs/perf/` still applies to it. Lite
- * is what every phone drew before there were levels: fewer pixels than the screen has, no smoothing, half
- * the bush and less dust. High only draws more pixels, on a screen dense enough to have them.
+ * Standard draws as many pixels as a laptop always has. Lite draws what every phone drew before there were
+ * levels: fewer pixels than the screen has, no smoothing, half the bush and less dust; and it leaves out the
+ * glow, the car's shadow from the sun, the light in the air and the reflection in the water. High only draws
+ * more pixels, on a screen dense enough to have them.
  */
 export const QUALITY: Record<QualityLevel, QualitySpec> = {
-  lite: { pixelRatio: 0.85, antialias: false, bush: 0.5, mostDust: 160, dustRate: 0.45 },
-  standard: { pixelRatio: 1.5, antialias: true, bush: 1, mostDust: 420, dustRate: 1 },
-  high: { pixelRatio: 2, antialias: true, bush: 1, mostDust: 420, dustRate: 1 },
+  lite: { pixelRatio: 0.85, antialias: false, bush: 0.5, mostDust: 160, dustRate: 0.45, bloom: false, shadow: false, shafts: false, reflection: false },
+  standard: { pixelRatio: 1.5, antialias: true, bush: 1, mostDust: 420, dustRate: 1, bloom: true, shadow: true, shafts: true, reflection: true },
+  high: { pixelRatio: 2, antialias: true, bush: 1, mostDust: 420, dustRate: 1, bloom: true, shadow: true, shafts: true, reflection: true },
 };
 
 /** The setting in the drawer: a level, or Auto for the one `levelFor` picks. In the order the button goes round them. */

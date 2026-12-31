@@ -1,0 +1,203 @@
+{
+  "label": "stall-check",
+  "date": "2026-12-31T04:31:42.594Z",
+  "commit": "a0c7b11",
+  "builds": [
+    {
+      "name": "this",
+      "commit": "a0c7b11"
+    }
+  ],
+  "fresh": true,
+  "machine": {
+    "cpu": "AMD Ryzen 5 5625U with Radeon Graphics",
+    "os": "Windows 10.0.26300",
+    "chrome": "Chrome/159.0.8154.113"
+  },
+  "chromeFlags": [
+    "--headless=new",
+    "--use-angle=d3d11",
+    "--enable-gpu",
+    "--ignore-gpu-blocklist",
+    "--disable-gpu-vsync",
+    "--disable-frame-rate-limit",
+    "--window-size=1366,768",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--mute-audio"
+  ],
+  "size": "1366x768",
+  "renderer": [
+    "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  ],
+  "summary": [
+    {
+      "build": "this",
+      "stage": "naivasha",
+      "light": "dusk",
+      "runs": 1,
+      "fps": {
+        "median": 160.55,
+        "min": 160.55,
+        "max": 160.55
+      },
+      "p50": {
+        "median": 6.1,
+        "min": 6.1,
+        "max": 6.1
+      },
+      "p95": {
+        "median": 9.4,
+        "min": 9.4,
+        "max": 9.4
+      },
+      "p99": {
+        "median": 12.1,
+        "min": 12.1,
+        "max": 12.1
+      },
+      "worst": {
+        "median": 38,
+        "min": 38,
+        "max": 38
+      },
+      "calls": {
+        "median": 134,
+        "min": 134,
+        "max": 134
+      },
+      "mostCalls": {
+        "median": 284,
+        "min": 284,
+        "max": 284
+      },
+      "triangles": {
+        "median": 155876,
+        "min": 155876,
+        "max": 155876
+      },
+      "time": {
+        "median": 75.13,
+        "min": 75.125,
+        "max": 75.125
+      },
+      "size": "1366x768",
+      "quality": "standard",
+      "viewport": "1366x768",
+      "pixelRatio": 1
+    },
+    {
+      "build": "this",
+      "stage": "naivasha",
+      "light": "night",
+      "runs": 1,
+      "fps": {
+        "median": 164.52,
+        "min": 164.52,
+        "max": 164.52
+      },
+      "p50": {
+        "median": 6.1,
+        "min": 6.1,
+        "max": 6.1
+      },
+      "p95": {
+        "median": 9.3,
+        "min": 9.3,
+        "max": 9.3
+      },
+      "p99": {
+        "median": 11.6,
+        "min": 11.6,
+        "max": 11.6
+      },
+      "worst": {
+        "median": 16.3,
+        "min": 16.3,
+        "max": 16.3
+      },
+      "calls": {
+        "median": 133,
+        "min": 133,
+        "max": 133
+      },
+      "mostCalls": {
+        "median": 283,
+        "min": 283,
+        "max": 283
+      },
+      "triangles": {
+        "median": 155947,
+        "min": 155947,
+        "max": 155947
+      },
+      "time": {
+        "median": 75.13,
+        "min": 75.125,
+        "max": 75.125
+      },
+      "size": "1366x768",
+      "quality": "standard",
+      "viewport": "1366x768",
+      "pixelRatio": 1
+    }
+  ],
+  "runs": [
+    {
+      "run": 1,
+      "build": "this",
+      "stage": "naivasha",
+      "light": "dusk",
+      "time": 75.125,
+      "penalty": 10,
+      "frames": 10455,
+      "seconds": 65.121,
+      "fps": 160.55,
+      "p50": 6.1,
+      "p95": 9.4,
+      "p99": 12.1,
+      "worst": 38,
+      "worstAt": 36.5,
+      "calls": 134,
+      "triangles": 155876,
+      "mostCalls": 284,
+      "mostTriangles": 272563,
+      "width": 1366,
+      "height": 768,
+      "quality": "standard",
+      "scale": 1,
+      "viewport": "1366x768",
+      "pixelRatio": 1,
+      "renderer": "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    },
+    {
+      "run": 1,
+      "build": "this",
+      "stage": "naivasha",
+      "light": "night",
+      "time": 75.125,
+      "penalty": 10,
+      "frames": 10713,
+      "seconds": 65.117,
+      "fps": 164.52,
+      "p50": 6.1,
+      "p95": 9.3,
+      "p99": 11.6,
+      "worst": 16.3,
+      "worstAt": 16,
+      "calls": 133,
+      "triangles": 155947,
+      "mostCalls": 283,
+      "mostTriangles": 272562,
+      "width": 1366,
+      "height": 768,
+      "quality": "standard",
+      "scale": 1,
+      "viewport": "1366x768",
+      "pixelRatio": 1,
+      "renderer": "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    }
+  ]
+}

@@ -30,6 +30,27 @@ Weak points:
 - The US car's unequal headers rest on Wikipedia (no footnote on that sentence) and aftermarket fitment, not on Subaru.
 - The mechanical limited-slip in the centre differential came later: June 2005 in Japan, the 2006 model year in the US. The 2004 car did not have it.
 
+### Turbo, intercooler, intake manifold and timing belt (sheets 3 to 7)
+
+The engine sheets draw and name these four parts. The names are the ones Subaru uses in English: "turbocharger" and "intercooler" in the 2004 US brochure, "intake manifold" (インテークマニホールド) in the 2002 Japanese release, and "Timing Belt Cover" in Subaru's parts catalogue.
+
+| Claim | Source |
+| --- | --- |
+| Subaru's turbo boxers put the intercooler on top of the engine ("インタークーラーをエンジンの上に配置"), so the air intake for it is on the bonnet | [Best Car Web, 2019-03-28: スバルがターボ車にエアインテークを付け続ける理由](https://bestcarweb.jp/feature/column/63406) |
+| The 2004 WRX's stock intercooler is on top of the engine, and the STI's is a top-mount intercooler "larger in every dimension" | [CarTech Books: STI intercooler swap (Jeff Zurschmeide)](https://www.cartechbooks.com/techtips/sti_intercooler) |
+| The 2004 US STI's bonnet scoop is functional, and its intercooler is oversized, with a water spray the driver works | [Subaru of America, 2004 Impreza brochure](https://www.auto-brochures.com/makes/Subaru/Impreza/Subaru_US%20Impreza_2004.pdf) |
+| On a 2004 US WRX, the pipe from the turbo meets the intercooler from underneath it, on the passenger side (the car's right, in a left-hand-drive car); the intercooler's outlet goes to the throttle body | [CarTech Books: STI intercooler swap](https://www.cartechbooks.com/techtips/sti_intercooler) |
+| From November 2002 the Japanese WRX STi's intake manifold changed shape for better breathing, and its turbo is twin-scroll | [Subaru press release, 2002-11-01](https://www.subaru.co.jp/news/archives/02_10_12/02_11_01.htm) |
+| The camshafts' timing gears are at the front of the EJ engine | [Haltech: EJ20 engine](https://support.haltech.com/portal/en/kb/articles/ej20-engine) (a sensor sits "towards the front of the engine, behind the Cylinder 2 intake cam timing gear") |
+| EJ engines drive their camshafts with a timing belt; the DOHC ones are interference engines, so a broken belt can damage the valves | [Wikipedia: Subaru EJ engine](https://en.wikipedia.org/wiki/Subaru_EJ_engine) |
+| Subaru part 13570AA045, "Timing Belt Cover" (front), fits the 2004 Impreza STI, 2.0 and 2.5 litre | [SubaruPartsDeal (Subaru dealer catalogue): 13570AA045](https://www.subarupartsdeal.com/parts/subaru-cover-belt-front~13570aa045.html) |
+
+Weak points:
+
+- Where the turbo sits rests on one source about a US WRX, not on a Subaru document, and it says only "underneath the intercooler on the passenger side". The drawing puts it behind the right bank: see Illustrative.
+- The intercooler swap article is about a WRX; the STI is said to use the same place with a bigger part.
+- The page names the parts and adds no figures (boost, sizes, belt intervals).
+
 ### Rally record (sheet 8)
 
 | Claim | Source |
@@ -105,6 +126,7 @@ Weak points:
 - **The drivetrain on the X-ray sheet.** `src/car/drivetrain.ts` places and sizes the engine, gearbox, centre differential, prop shaft and front and rear differentials so each reads on the drawing. Nothing is measured. What the differentials are and why the layout is called symmetrical are now sourced above. The positions and sizes are still drawn for clarity.
 - **Sound.** Synthesised from the model, not sampled from a car.
 - **The Hawkeye front.** `HAWKEYE` in `src/car/model.ts` is drawn by eye from period photographs, not traced from a dimensioned drawing as the Blobeye was. What it shows is sourced above: a three-part grille of stainless mesh (a middle section and two wings), sharper headlamps with a round low beam, and an STI bumper with a side grille at each corner. The proportions are guessed. The bonnet's new character line and lower scoop opening are not drawn: the bonnet is shared by both fronts.
+- **The turbo, intercooler, intake manifold and timing belt cover** (`src/scene/engineParts.ts`). That the intercooler is on top under the scoop, the cam timing gears (so the belt cover) at the front, and the turbo on the right under the intercooler's inlet are sourced above. Everything else is drawn for clarity: the manifold's place on top between the banks (no source read says where it sits), the turbo's exact place (behind the right bank), every shape and size, the four runners, the pipes between turbo, intercooler and manifold, the pulleys and the belt's path. The exhaust's way to the turbo is not drawn, as the headers' collector moves with the header switch.
 
 ## Unverified: do not publish yet
 

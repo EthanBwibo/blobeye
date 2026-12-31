@@ -16,10 +16,11 @@ import { CAMERA_NAMES, chaseFov, chaseView, countdown, mountFov, mountView, newC
 import { angleToRoad, dueCalls, isStale, joinCalls, newWrongWay, stepWrongWay, wantsLights, type WrongWay } from './codriver';
 import { beatsGhost, finishGhost, ghostAt, ghostText, newRecorder, packReplay, parseGhost, record, unpackReplay, type Ghost, type Recorder } from './ghost';
 import { carSpeeds, easeSteer, engineRpm, gearFor, type DriveInput } from './handling';
+import { firstPad } from './gamepad';
 import { groundAt } from './hazards';
 import { kmh, needleAngle, revMeterSvg, DIAL } from './instruments';
 import { boardKey, openBoard, SEASON, STAGE_ID, type Board } from './leaderboard';
-import { SKIES, lampStrength, pickLight, type Light } from './light';
+import { LIGHT_NAMES, SKIES, lampStrength, lightFor, nextLight, readLightChoice, type Light, type LightChoice } from './light';
 import { minimapSvg } from './minimap';
 import { paceNotes, shownAt, type Note } from './notes';
 import { caption, cautionSvg, signSvg, tone } from './paceIcons';
@@ -90,6 +91,8 @@ const KEYS = {
   handbrake: 'blobeye.rally.handbrake',
   /** How finely the stage is drawn: 'auto', 'high', 'standard' or 'lite' (see `quality.ts`). */
   quality: 'blobeye.rally.quality',
+  /** The time of day: 'random', 'dawn', 'midday', 'dusk' or 'night' (see `light.ts`). */
+  light: 'blobeye.rally.light',
   /** Whether the phone steered by tilting, from before there was a choice of three: read only if `steering` is not set. */
   tilt: 'blobeye.rally.tilt',
   voice: 'blobeye.rally.codriver',
@@ -245,6 +248,7 @@ export function startRally(host: RallyHost): Rally {
         <button type="button" class="tool touch-only" data-tool="steering">Steering · Wheel</button>
         <button type="button" class="tool touch-only" data-tool="handbrake" aria-pressed="false">Handbrake off</button>
         <button type="button" class="tool" data-tool="quality">Quality · Auto</button>
+        <button type="button" class="tool" data-tool="light">Light · Random</button>
         <button type="button" class="tool touch-only" data-tool="sound">Sound</button>
         <button type="button" class="tool touch-only" data-tool="again">Again</button>
         <button type="button" class="tool touch-only" data-tool="leave">Leave</button>
@@ -445,11 +449,14 @@ export function startRally(host: RallyHost): Rally {
     shownCalls = '';
     gearNow = 1;
     voice.hush();
-    // Each run gets its own time of day, unless one is set for measuring.
-    light = host.light ?? pickLight(Math.random());
+    askedForLights = false;
+    relight();
+  };
+  /** The time of day for the next run: the one set for measuring, the one chosen, or for Random one picked afresh. */
+  const relight = (): void => {
+    light = host.light ?? lightFor(lightChoice, Math.random());
     root.dataset.light = light;
     world.setLight(light);
-    askedForLights = false;
     repaint();
   };
 
@@ -571,6 +578,8 @@ export function startRally(host: RallyHost): Rally {
     tool('handbrake').textContent = handbrakeShown ? 'Handbrake on' : 'Handbrake off';
     qualityEl.textContent = `Quality · ${QUALITY_NAMES[host.quality ?? qualityChoice]}`;
     qualityEl.title = host.quality ? 'How finely the stage is drawn: fixed while it is measured.' : 'How finely the stage is drawn. Auto picks for this device. Changes between runs.';
+    lightEl.textContent = `Light · ${LIGHT_NAMES[host.light ?? lightChoice]}`;
+    lightEl.title = host.light ? 'The time of day: fixed while it is measured.' : 'The time of day: Random picks one for each run. Changes between runs.';
     cameraEl.textContent = `Camera · ${CAMERA_NAMES[cameraMode]}`;
   };
   /** The road's height under a place, following the road from the start: the replay keeps no heights of its own. */
@@ -662,6 +671,16 @@ export function startRally(host: RallyHost): Rally {
     }
     showTools();
   };
+  /** The time of day, kept on the device. Only between runs, as with the quality: the stage is lit again at once. */
+  const lightEl = tool('light');
+  let lightChoice: LightChoice = readLightChoice(read(KEYS.light));
+  const cycleLight = (): void => {
+    if (trial.phase === 'running' || host.light) return;
+    lightChoice = nextLight(lightChoice);
+    write(KEYS.light, lightChoice);
+    relight();
+    showTools();
+  };
   /** Whether the phone's tilt is being listened to: on Safari, only once a tap has asked for it. */
   let listening = false;
   const listen = (on: boolean): void => {
@@ -731,6 +750,7 @@ export function startRally(host: RallyHost): Rally {
     else if (name === 'steering') cycleSteering();
     else if (name === 'handbrake') toggleHandbrake();
     else if (name === 'quality') cycleQuality();
+    else if (name === 'light') cycleLight();
     else if (name === 'sound') host.toggleSound();
     else if (name === 'again') {
       restart();
@@ -776,7 +796,9 @@ export function startRally(host: RallyHost): Rally {
   window.addEventListener('blur', letGo);
 
   const down = (...codes: string[]) => codes.some((c) => held.has(c));
-  const throttleHeld = (): boolean => down('ArrowUp', 'KeyW') || (pads?.read().throttle ?? false);
+  /** A gamepad's controls, read once a frame (`gamepad.ts`); null without one. */
+  let pad: ReturnType<typeof firstPad> = null;
+  const throttleHeld = (): boolean => down('ArrowUp', 'KeyW') || (pads?.read().throttle ?? false) || (pad?.throttle ?? 0) > 0;
   const readInput = (dt: number): DriveInput => {
     if (host.driver) {
       const input = countdown(waited).held ? { throttle: 0, brake: 0, steer: 0 } : host.driver(stage, trial);
@@ -785,7 +807,11 @@ export function startRally(host: RallyHost): Rally {
     }
     const keys = (down('ArrowRight', 'KeyD') ? 1 : 0) - (down('ArrowLeft', 'KeyA') ? 1 : 0);
     const touched = pads?.read();
-    if (steering === 'tilt' && touched && keys === 0 && tiltNow.heard) {
+    pad = firstPad();
+    if (keys === 0 && pad && pad.steer !== 0) {
+      // The stick turns the wheel as far as it is pushed, like the drawn wheel.
+      steer += (pad.steer - steer) * (1 - Math.exp(-dt * 16));
+    } else if (steering === 'tilt' && touched && keys === 0 && tiltNow.heard) {
       // The phone is a wheel: follow it closely, but not every tremor.
       steer += (tiltSteer(tiltNow.beta, tiltNow.gamma, screenAngle()) - steer) * (1 - Math.exp(-dt * 14));
     } else if (keys === 0 && touched?.pads) {
@@ -801,7 +827,14 @@ export function startRally(host: RallyHost): Rally {
     if (countdown(waited).held) return { throttle: 0, brake: 0, steer };
     const brake = down('ArrowDown', 'KeyS') || (touched?.brake ?? false);
     const handbrake = down('Space') || (touched?.handbrake ?? false);
-    return { throttle: throttleHeld() ? 1 : 0, brake: brake ? 1 : 0, handbrake: handbrake ? 1 : 0, steer };
+    // A trigger is as far as it is pressed; a key or a pad is all the way.
+    const keyThrottle = down('ArrowUp', 'KeyW') || (touched?.throttle ?? false);
+    return {
+      throttle: keyThrottle ? 1 : (pad?.throttle ?? 0),
+      brake: brake ? 1 : (pad?.brake ?? 0),
+      handbrake: handbrake ? 1 : (pad?.handbrake ?? 0),
+      steer,
+    };
   };
   /** The gear as the instruments last showed it, and when the phone last buzzed, so it does not buzz on and on. */
   let gearNow: number | 'R' = 1;
@@ -1130,6 +1163,8 @@ export function startRally(host: RallyHost): Rally {
     stagesEl.hidden = trial.phase === 'running' || host.stageId !== undefined;
     const qualityFixed = trial.phase === 'running' || host.quality !== undefined;
     if (qualityEl.disabled !== qualityFixed) qualityEl.disabled = qualityFixed;
+    const lightFixed = trial.phase === 'running' || host.light !== undefined;
+    if (lightEl.disabled !== lightFixed) lightEl.disabled = lightFixed;
     resetEl.hidden = !canReset(trial);
 
     // The end screen: the medal, a line for the result, the times to beat, and the fan project note.
