@@ -71,6 +71,32 @@ Weak points, in case a better source turns up:
 - The United States figures rest on one page from a parts retailer, not on Subaru. No Subaru press sheet or magazine test could be fetched to back it up.
 - The US weight is that page's "total" weight. It does not call it kerb weight, so the page says only "Weight".
 
+### The two fronts: Blobeye and Hawkeye (sheet 1 toggle)
+
+The GD sedan had three faces: the round-lamped original, then two facelifts. Enthusiasts call the facelifts Blobeye and Hawkeye. The nicknames are fan usage, recorded by Wikipedia without a source. Japan dates the changes by when each went on sale. The United States dates them by model year.
+
+| Claim | Source |
+| --- | --- |
+| Japan, 1 November 2002: the facelift that became the Blobeye, with new front bumper and bonnet, larger headlamps (大型ヘッドライト) and, on turbo cars, a mesh grille | [Subaru press release, 2002-11-01](https://www.subaru.co.jp/news/archives/02_10_12/02_11_01.htm) |
+| United States: this face arrived for the 2004 model year | [Wikipedia: Subaru Impreza (second generation)](https://en.wikipedia.org/wiki/Subaru_Impreza_(second_generation)) ("2003 in the US for the 2004 model year") |
+| Japan, 16 June 2005: the next facelift (Hawkeye) went on sale, with a new front grille, headlights and front bumper | [Subaru press release, 2005-06-16 (PDF)](https://www.subaru.co.jp/news/archives/05_04_06/05_06_16.pdf); [English release](https://www.subaru.co.jp/en/news/archives/press/2005/05_06_16e.html): "newly designed front bumper, grille, and headlights" |
+| The new grille is the "spread wings grille", its design modelled on an aircraft's wings (航空機の翼をモチーフ) | [Subaru press release, 2005-06-16 (PDF)](https://www.subaru.co.jp/news/archives/05_04_06/05_06_16.pdf), page 2 |
+| The new headlights are sharper overall, with the low beam keeping a round motif (丸形状をモチーフ) | Same, page 2 |
+| On turbo cars the grille is stainless steel mesh | Same, page 2 |
+| The WRX STI has its own front bumper, with front corner spoilers and, new, a side grille at each side of the bumper (サイドグリル) | Same, page 2 |
+| The bonnet gained a character line running back from the grille, and the intercooler's air intake was reshaped with a lower opening | Same, page 2 |
+| United States: the 2006 model year brought "a more aggressive skin" | [Subaru of America, 2006 Impreza brochure](https://www.auto-brochures.com/makes/Subaru/Impreza/Subaru_US%20Impreza_2006.pdf) |
+| United States: the 2006 WRX has "a three-section mesh-type grille"; the US STI got the same facelift as Japan's | [Wikipedia: Subaru Impreza (second generation)](https://en.wikipedia.org/wiki/Subaru_Impreza_(second_generation)) |
+| United States: the next generation came for the 2008 model year, so the Hawkeye is the 2006 and 2007 model years; the next WRX STI debuted in October 2007 | [Wikipedia: Subaru Impreza (third generation)](https://en.wikipedia.org/wiki/Subaru_Impreza_(third_generation)) |
+
+So the Blobeye is Japan, November 2002 to June 2005, and the United States 2004 and 2005 model years. The Hawkeye is Japan from June 2005, and the United States 2006 and 2007 model years.
+
+Weak points:
+
+- The nicknames, the United States model years and the three-section grille rest on Wikipedia, with no footnote on those sentences. Subaru's 2006 US brochure says only that the skin changed.
+- Neither Subaru release says how the Blobeye's grille, lamps or bumper were shaped in numbers: the drawing of each front is illustrative (below).
+- Fog lamps: neither release says which markets' STIs had them with the new bumper, so the Hawkeye front draws the side grilles and no fog lamps.
+
 ## Illustrative (labelled as simplified on the page)
 
 - **Which bank has the longer run.** The model gives cylinders 2 and 4 the longer pipes. A Subaru cylinder-head specialist ([Crawford Performance](https://crawfordperformance.com/blogs/news/unequal-length-headers-pros-cons)) says the same for the factory header, and a forum post agrees, but no Subaru document does. That is the US EJ257's layout: Japan's 2004 car had equal-length headers, which is the drawing's Equal setting. The page names no bank.
@@ -78,10 +104,10 @@ Weak points, in case a better source turns up:
 - **Pipe routing and engine proportions.** Drawn for clarity, not to scale.
 - **The drivetrain on the X-ray sheet.** `src/car/drivetrain.ts` places and sizes the engine, gearbox, centre differential, prop shaft and front and rear differentials so each reads on the drawing. Nothing is measured. What the differentials are and why the layout is called symmetrical are now sourced above. The positions and sizes are still drawn for clarity.
 - **Sound.** Synthesised from the model, not sampled from a car.
+- **The Hawkeye front.** `HAWKEYE` in `src/car/model.ts` is drawn by eye from period photographs, not traced from a dimensioned drawing as the Blobeye was. What it shows is sourced above: a three-part grille of stainless mesh (a middle section and two wings), sharper headlamps with a round low beam, and an STI bumper with a side grille at each corner. The proportions are guessed. The bonnet's new character line and lower scoop opening are not drawn: the bonnet is shared by both fronts.
 
 ## Unverified: do not publish yet
 
-- Blobeye production years (2003 to 2005 in `HANDOVER.md`). Wikipedia's heading for this facelift says 2002 to 2005, with the United States getting it in 2003 for the 2004 model year. Not shown on the page.
 - Which version of the Impreza won the 2000 Safari Rally. One list says WRC99, another WRC00, so the page names no car.
 - Safari Rally wins after it left the world championship (possibly 2004, 2007 and 2017 in African or Kenyan championship rounds). Seen only in a summary, not read from a source, so left out.
 - Which body shape competed in which seasons.

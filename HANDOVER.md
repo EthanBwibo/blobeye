@@ -5,7 +5,7 @@ Read this first, then `docs/ROADMAP.md`.
 
 ## What this is
 
-A fan site for the Subaru Impreza WRX STI (Blobeye, 2003 to 2005), built as a scroll-driven 3D blueprint.
+A fan site for the Subaru Impreza WRX STI (Blobeye: Japan November 2002 to June 2005, the United States 2004 and 2005 model years), built as a scroll-driven 3D blueprint.
 It is a portfolio piece: it has to look finished, run well on a phone, and be accurate.
 
 Reference sites for feel: lusion.co and unseen.co (scrolling and motion), oryzo.ai and poly.app (selling one object).
