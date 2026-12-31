@@ -45,29 +45,29 @@ describe('the car model', () => {
     expect(box(car.group.getObjectByName('matte')!).min.y).toBeGreaterThan(0);
   });
 
-  it('is drawn in a dozen draws, under 80 thousand triangles', () => {
+  it('is drawn in 21 draws, under 80 thousand triangles', () => {
     const car = createStageCar(model);
     let draws = 0;
     let triangles = 0;
     car.group.traverse((part) => {
       if (!(part instanceof THREE.Mesh)) return;
       draws++;
-      const instances = part instanceof THREE.InstancedMesh ? part.count : 1;
-      triangles += (part.geometry.index!.count / 3) * instances;
+      triangles += part.geometry.index!.count / 3;
     });
-    // Eight looks for the body, three for the four wheels, and the shadow under it.
-    expect(draws).toBeLessThanOrEqual(12);
+    // Eight looks for the body, three for each of the four wheels, and the shadow under it.
+    expect(draws).toBeLessThanOrEqual(21);
     expect(triangles).toBeLessThan(80_000);
   });
 });
 
 describe('the stage car', () => {
-  /** Where a point on a wheel's rim goes, for the wheel in the model's list at `index`. */
+  /** Where a point on one look of a wheel goes, in the car's frame, for the wheel in the model's list at `index`. */
   const onWheel = (car: ReturnType<typeof createStageCar>, look: string, index: number, point: THREE.Vector3) => {
-    const wheels = car.group.getObjectByName(`wheel ${look}`) as THREE.InstancedMesh;
-    const placed = new THREE.Matrix4();
-    wheels.getMatrixAt(index, placed);
-    return point.clone().applyMatrix4(placed);
+    const { front, left } = model.wheels[index]!;
+    const wheel = car.group.getObjectByName(`wheel ${front ? 'front' : 'rear'}-${left ? 'left' : 'right'}`)!;
+    const part = wheel.getObjectByName(look)!;
+    car.group.updateMatrixWorld(true);
+    return point.clone().applyMatrix4(part.matrixWorld).applyMatrix4(car.group.matrixWorld.clone().invert());
   };
   const top = new THREE.Vector3(0, model.radius, 0);
   /** The front of a tyre, in its own frame: a wheel on the right is the left one turned half round. */
@@ -125,7 +125,7 @@ describe('the stage car', () => {
       if (part.castShadow) casting.push(part.name);
       expect(part.receiveShadow).toBe(!(part.material as THREE.Material).transparent);
     });
-    expect(casting.sort()).toEqual(['black', 'matte', 'paint', 'wheel tyre']);
+    expect(casting.sort()).toEqual(['black', 'matte', 'paint', 'tyre', 'tyre', 'tyre', 'tyre']);
   });
 
   it('is painted in the site’s blue under a clearcoat', () => {

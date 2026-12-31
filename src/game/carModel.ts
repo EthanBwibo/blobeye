@@ -155,33 +155,34 @@ export function createStageCar(model: CarModel): StageCar {
     group.add(mesh);
   }
 
-  // The four wheels, each look of them one draw: the same wheel four times, turned to face out on the right.
-  const turning = [...model.wheel].map(([name, part]) => {
-    const wheels = new THREE.InstancedMesh(part.geometry, look(name), model.wheels.length);
-    wheels.name = `wheel ${name}`;
-    wheels.castShadow = CASTS.has(name);
-    wheels.receiveShadow = true;
-    // Always beside the body, so never out of view when it is not.
-    wheels.frustumCulled = false;
-    group.add(wheels);
-    return wheels;
+  // The four wheels: the one wheel four times, turned half round on the right to face out, each look of it a
+  // draw. Not an InstancedMesh: on ANGLE (Direct3D 11) writing its matrices every frame, as the wheels turn,
+  // held each frame up until the graphics card was done with the last, about 7 ms a frame on the bench.
+  const wheels = model.wheels.map(({ front, left }) => {
+    const wheel = new THREE.Group();
+    wheel.name = `wheel ${front ? 'front' : 'rear'}-${left ? 'left' : 'right'}`;
+    // Turned about the upright (the steering), then about the axle (the rolling).
+    wheel.rotation.order = 'YXZ';
+    for (const [name, part] of model.wheel) {
+      const mesh = new THREE.Mesh(part.geometry, look(name));
+      mesh.name = name;
+      mesh.castShadow = CASTS.has(name);
+      mesh.receiveShadow = true;
+      wheel.add(mesh);
+    }
+    group.add(wheel);
+    return wheel;
   });
-  const placed = new THREE.Matrix4();
-  const turned = new THREE.Matrix4();
-  const spun = new THREE.Matrix4();
   let steer = 0;
   let spin = 0;
   const placeWheels = (): void => {
     model.wheels.forEach(({ at, front, left }, i) => {
       // Rolling forward turns the top of a wheel to the front: about +x on the left, and so the other way
       // round on the right, whose wheel is the left one turned half round.
-      placed.makeTranslation(at.x, at.y, at.z);
-      turned.makeRotationY((left ? 0 : Math.PI) - (front ? steer : 0));
-      spun.makeRotationX(left ? spin : -spin);
-      placed.multiply(turned).multiply(spun);
-      for (const wheels of turning) wheels.setMatrixAt(i, placed);
+      const wheel = wheels[i]!;
+      wheel.position.copy(at);
+      wheel.rotation.set(left ? spin : -spin, (left ? 0 : Math.PI) - (front ? steer : 0), 0);
     });
-    for (const wheels of turning) wheels.instanceMatrix.needsUpdate = true;
   };
   placeWheels();
 
