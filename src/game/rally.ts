@@ -205,6 +205,8 @@ export function startRally(host: RallyHost): Rally {
   world.setScale(scaling.scale);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let trial: Trial = newTrial(stage);
+  // In development only: what the frame's draw calls are, for `scripts/census.mjs`.
+  if (import.meta.env.DEV) Object.assign(window, { __census: () => world.census() });
 
   // --- The page: the drawing and a few readouts
   const root = document.createElement('div');
@@ -405,6 +407,8 @@ export function startRally(host: RallyHost): Rally {
   let flash = 0;
   /** Which calls are drawn at the top, so the icons are only drawn again when they change. */
   let shownCalls = '';
+  /** The calls painted under the stage before the run (`warmCalls`). */
+  let warm: HTMLElement[] = [];
   let ducked = false;
   /** How hard the camera is shaking after a hit, 1 at the moment of it, dying away. */
   let shake = 0;
@@ -511,6 +515,7 @@ export function startRally(host: RallyHost): Rally {
     // The drawing's car goes with the player to the new stage.
     if (host.handoff) world.adoptCar(host.handoff.car);
     root.prepend(world.canvas);
+    warmCalls();
     world.setScale(scaling.scale);
     resize();
     drawMap();
@@ -1009,6 +1014,32 @@ export function startRally(host: RallyHost): Rally {
     const words = caption(note.sign);
     return `<div class="icons">${signSvg(note.sign)}${cautionSvg(note.sign.caution, tone(note.sign))}</div>${words ? `<span>${words}</span>` : ''}`;
   };
+  /**
+   * Chrome builds each way it paints the first time a page needs it, in its graphics process, and the stage
+   * waits for it: in a fresh Chrome, the first call to come up with a call after it held the stage up for 100
+   * to 450 ms. So before the run the calls are painted where they go, under the stage, where they are not
+   * seen: the fullest call there is (its sign, its caution and its words), alone and with a call after it.
+   * The calls are centred by moving them back half their width, so they land on whole pixels or halfway
+   * between as that width falls, and Chrome paints the two differently: each is painted both ways. Taken
+   * away once the run starts.
+   */
+  const warmCalls = (): void => {
+    for (const panel of warm) panel.remove();
+    const fullest = notes.map(noteHtml).reduce((a, b) => (b.length > a.length ? b : a), '');
+    const calls = [`<div class="note now">${fullest}</div>`, `<div class="note now">${fullest}</div><div class="note then">${fullest}</div>`];
+    warm = calls.flatMap((html) =>
+      [0, 0.5].map((shift) => {
+        const panel = document.createElement('div');
+        panel.className = 'pace warm';
+        panel.setAttribute('aria-hidden', 'true');
+        panel.style.transform = `translateX(calc(-50% + ${shift}px))`;
+        panel.innerHTML = html;
+        return panel;
+      }),
+    );
+    root.append(...warm);
+  };
+  warmCalls();
   const showCalls = (): void => {
     const shown = trial.phase === 'running' && !wrong.shown ? shownAt(notes, trial.progress) : null;
     const key = shown ? `${shown.now}:${shown.then}` : '';
@@ -1149,6 +1180,10 @@ export function startRally(host: RallyHost): Rally {
       const before = { forward: carSpeeds(trial.car).forward, heading: trial.car.heading };
       waited += STEP;
       stepTrial(stage, trial, readInput(STEP), STEP);
+      if (warm.length && trial.phase === 'running') {
+        for (const panel of warm) panel.remove();
+        warm = [];
+      }
       settleBody(before, STEP);
       chase = stepChase(chase, trial.car, STEP, rigFor(cameraMode));
       if (trial.event === 'splash') burst(60, 9, 1);

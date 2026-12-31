@@ -143,6 +143,8 @@
 #rally .pace .green{color:#4ADE80}
 #rally .pace .hazard{color:#FFD84A}
 #rally .pace .then{padding:6px 12px 6px; opacity:.8}
+/* The same calls again, under the stage before the run, so Chrome has built what it paints them with (warmCalls, rally.ts) */
+#rally .pace.warm{z-index:-1}
 #rally .pace .then .sign{width:56px; height:56px}
 #rally .pace .then .caution{width:24px; height:22px}
 #rally .pace svg text{fill:currentColor; stroke:none; font-family:var(--f-display); font-style:italic; font-weight:800}
