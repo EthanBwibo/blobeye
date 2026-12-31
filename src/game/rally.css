@@ -1,8 +1,12 @@
 /* The Safari stage: a full-screen game over the drawing sheet. It cuts in, with no fade. Loaded with the game, not with the page.
    Colours are the tokens at the top of src/styles.css. */
 #rally{position:fixed; inset:0; z-index:20; background:var(--haze); outline:0;
-  /* The stage's own colours that the theme does not set (src/game/world.ts): the grass verge, sand, mud,
-     rumble strips, edge markers and their reflectors, and the animals. The same in both themes. */
+  /* The stage's own colours (src/game/world.ts), at dusk: each thing's own colour, which the sun, the sky and
+     the grade then work on. The stage does not follow the page's light and dark themes, so these are set
+     here, over the theme's; dawn, midday and night have blocks of their own below. */
+  --savannah:#D8C48D; --murram:#B4552E; --murram-edge:#8C3D21; --scrub:#9A9F58; --acacia:#5C7838; --dust:#E3AC84;
+  --sky:#E9A765; --haze:#F5DDB6; --sun:#FFF3D6; --hills:#9C7F66; --rock:#8F8170; --bark:#5A4130; --stage-shade:#4A2E1C;
+  --water:#6FA3B8; --spray:#E4F1F4; --plank:#A8875C; --zebra:#F4F1E8; --stripe:#231F1C;
   --verge-grass:#A3A660; --sand:#E2C48E; --sand-ripple:#F3E2BC; --mud:#5E3B24; --kerb:#C8321E; --kerb-white:#F2EEE4;
   --marker:#EFEDE6; --reflector:#E8A33A;
   --giraffe:#D9A55B; --giraffe-patch:#7A4321; --warthog:#6E5A4C; --warthog-dark:#33261E;
@@ -102,8 +106,8 @@
 #rally .pace b{font-size:44px}
 #rally .pace em{font-style:normal; color:var(--ink-soft)}
 
-/* The time of day, picked for each run (src/game/light.ts). Dusk is the stage as the theme colours it,
-   so it has no block here; dawn and midday bring their own colours, the same in both themes. */
+/* The time of day, picked for each run (src/game/light.ts). Dusk is the block at the top; dawn, midday and
+   night bring their own colours, the same in both themes. */
 #rally[data-light="dawn"]{
   --sky:#8E9FC4; --haze:#F2CFC0; --sun:#FFE0BF; --hills:#7A7590; --savannah:#C4B78F; --murram:#A5583C; --murram-edge:#7F4130;
   --scrub:#8A9462; --acacia:#4E6A42; --dust:#D9AE98; --rock:#837A78; --bark:#4F3E38; --stage-shade:#3E2A26;

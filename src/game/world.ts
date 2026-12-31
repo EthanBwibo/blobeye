@@ -12,7 +12,6 @@
 import * as THREE from 'three';
 import { WHEELS } from '../car/model';
 import { createCar, type Car } from '../scene/carScene';
-import { lightStudio } from '../scene/studio';
 import type { CameraMode, Place } from './chase';
 import type { CarState } from './handling';
 import { VERGE, branchParts, groundAt, roomAt, type Species } from './hazards';
@@ -21,6 +20,7 @@ import { NAIVASHA_BUSH, RUN_OUT, growScenery, roadFrame, scatter, type BushMix }
 import type { GhostPose } from './ghost';
 import { KERB_WIDTH, placeAt, type Stage } from './stage';
 import { QUALITY, drawnRatio, type QualityLevel } from './quality';
+import { createPost } from './post';
 
 /** The car is drawn this long, in metres. */
 export const CAR_LENGTH = 4.6;
@@ -233,10 +233,78 @@ function dithered<M extends THREE.Material>(material: M): M {
   return material;
 }
 
-/** Have the headlights light a flat material: it is drawn this many times brighter where they fall, at most. */
-function litByLamps<M extends THREE.Material>(material: M, gain = 3.2): M {
+/**
+ * What the ground is like close up, worked out in the shader from where each point is, with no picture: a
+ * fine grain and a coarser roll, which tip the surface (its bumps catch the light), mottle its colour and
+ * vary its shine. `fine` and `coarse` are how many bumps a metre, `bump` how far they tip it, `grain` how
+ * much the colour varies, `shine` how much smoother the smoothest places are than the material's roughness.
+ * Close up only: farther than about 70 m it is flat, so it does not shimmer.
+ */
+interface Surface {
+  fine: number;
+  coarse: number;
+  bump: number;
+  grain: number;
+  shine: number;
+  roughness: number;
+}
+const SURFACES = {
+  gravel: { fine: 6.5, coarse: 0.8, bump: 0.2, grain: 0.2, shine: 0.1, roughness: 0.93 },
+  grass: { fine: 2.6, coarse: 0.3, bump: 0.3, grain: 0.28, shine: 0.05, roughness: 1 },
+  sand: { fine: 2.2, coarse: 0.45, bump: 0.15, grain: 0.12, shine: 0.05, roughness: 0.96 },
+  mud: { fine: 1.4, coarse: 0.35, bump: 0.2, grain: 0.2, shine: 0.6, roughness: 0.5 },
+  water: { fine: 0.9, coarse: 0.22, bump: 0.12, grain: 0.04, shine: 0.5, roughness: 0.12 },
+  wood: { fine: 0.6, coarse: 3.5, bump: 0.15, grain: 0.18, shine: 0.1, roughness: 0.85 },
+  paint: { fine: 4, coarse: 0.8, bump: 0.15, grain: 0.08, shine: 0.1, roughness: 0.8 },
+} satisfies Record<string, Surface>;
+
+const SURFACE_GLSL = (s: Surface) => `
+  // The fine grain fades out where a pixel covers more than about a third of a bump, so it never shimmers.
+  float surfaceFine;
+  float surfaceHeight(vec2 p) {
+    return revealNoise(p * ${s.fine.toFixed(3)}) * 0.55 * surfaceFine + revealNoise(p * ${s.coarse.toFixed(3)} + 17.0) * 0.45;
+  }
+  float surfaceNear() {
+    return 1.0 - smoothstep(18.0, 70.0, distance(vLampWorld, cameraPosition));
+  }
+`;
+const SURFACE_COLOUR = (s: Surface) => `
+  #include <color_fragment>
+  surfaceFine = 1.0 - smoothstep(0.15, 0.45, length(fwidth(vLampWorld.xz)) * ${s.fine.toFixed(3)});
+  float surfaceAt = surfaceHeight(vLampWorld.xz);
+  diffuseColor.rgb *= 1.0 + (surfaceAt - 0.5) * ${(s.grain * 2).toFixed(3)} * (0.4 + 0.6 * surfaceNear());
+`;
+const SURFACE_ROUGHNESS = (s: Surface) => `
+  #include <roughnessmap_fragment>
+  roughnessFactor *= 1.0 - ${s.shine.toFixed(3)} * smoothstep(0.35, 0.75, surfaceAt);
+`;
+const SURFACE_NORMAL = (s: Surface) => `
+  #include <normal_fragment_maps>
+  {
+    float near = surfaceNear();
+    if (near > 0.0) {
+      float e = ${(0.25 / s.fine).toFixed(4)};
+      vec2 slope = vec2(surfaceHeight(vLampWorld.xz + vec2(e, 0.0)) - surfaceAt, surfaceHeight(vLampWorld.xz + vec2(0.0, e)) - surfaceAt) / e;
+      vec3 tip = (viewMatrix * vec4(-slope.x, 0.0, -slope.y, 0.0)).xyz;
+      normal = normalize(normal + tip * ${(s.bump / s.fine).toFixed(4)} * near);
+    }
+  }
+`;
+
+/**
+ * How bright the markers' reflectors flash back in the headlights, as a multiple: far brighter at night, so
+ * they glow, than in a day's faint wash.
+ */
+const reflectorGain = { value: 9 };
+
+/**
+ * Have the headlights light a material: it is drawn this many times brighter where they fall, at most. With
+ * a `surface`, it also has the grain of the ground (`SURFACES`).
+ */
+function litByLamps<M extends THREE.Material>(material: M, gain: number | 'reflector' = 3.2, surface?: Surface): M {
+  const gainGlsl = gain === 'reflector' ? 'lampGain' : gain.toFixed(2);
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, lamp, reveal);
+    Object.assign(shader.uniforms, lamp, reveal, gain === 'reflector' ? { lampGain: reflectorGain } : {});
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLampWorld;').replace(
       '#include <project_vertex>',
       `#include <project_vertex>
@@ -247,28 +315,32 @@ function litByLamps<M extends THREE.Material>(material: M, gain = 3.2): M {
       vLampWorld = (modelMatrix * lampWorld).xyz;`,
     );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${LAMP_GLSL}\n${REVEAL_GLSL}`)
-      .replace('#include <opaque_fragment>', `outgoingLight *= 1.0 + lampGlow() * ${gain.toFixed(2)};\noutgoingLight = revealed(outgoingLight);\n#include <opaque_fragment>`);
+      .replace('#include <common>', `#include <common>\n${LAMP_GLSL}\n${REVEAL_GLSL}${gain === 'reflector' ? '\nuniform float lampGain;' : ''}${surface ? SURFACE_GLSL(surface) : ''}`)
+      .replace('#include <opaque_fragment>', `outgoingLight *= 1.0 + lampGlow() * ${gainGlsl};\noutgoingLight = revealed(outgoingLight);\n#include <opaque_fragment>`);
+    if (surface) {
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <color_fragment>', SURFACE_COLOUR(surface))
+        .replace('#include <roughnessmap_fragment>', SURFACE_ROUGHNESS(surface))
+        .replace('#include <normal_fragment_maps>', SURFACE_NORMAL(surface));
+    }
   };
-  material.customProgramCacheKey = () => `lamps-${gain}`;
+  const key = `lamps-${gain}${surface ? `-${Object.values(surface).join('-')}` : ''}`;
+  material.customProgramCacheKey = () => key;
   return material;
 }
 
-/** Where the light comes from, for the shading baked into the simple shapes, and where the sun hangs in the sky. */
-const LIGHT = new THREE.Vector3(0.5, 0.75, -0.45).normalize();
+/** How bright a colour looks, in linear light. */
+const brightness = (colour: THREE.Color): number => colour.r * 0.2126 + colour.g * 0.7152 + colour.b * 0.0722;
+/** How much of the sky's colour is taken out of the light it throws on the stage (see `relight`). */
+const SKY_GREY = 0.8;
+
+/** Which way the sun is, as it hangs in the sky and as it lights the stage. */
 const SUN = new THREE.Vector3(...SKIES.dusk.sun).normalize();
 
-/** Give a shape flat facets, lighter where they face the light. The material's colour multiplies this. */
+/** Give a shape flat facets, so the sun lights each face of it on its own. */
 function shaded(geometry: THREE.BufferGeometry, faceted = true): THREE.BufferGeometry {
   const shape = faceted && geometry.index ? geometry.toNonIndexed() : geometry;
   shape.computeVertexNormals();
-  const normal = shape.getAttribute('normal');
-  const tones = new Float32Array(normal.count * 3);
-  for (let i = 0; i < normal.count; i++) {
-    const facing = (normal.getX(i) * LIGHT.x + normal.getY(i) * LIGHT.y + normal.getZ(i) * LIGHT.z) * 0.5 + 0.5;
-    tones.fill(0.52 + 0.48 * facing, i * 3, i * 3 + 3);
-  }
-  shape.setAttribute('color', new THREE.BufferAttribute(tones, 3));
   return shape;
 }
 
@@ -423,6 +495,7 @@ function skyMaterial(): THREE.ShaderMaterial {
       haze: { value: new THREE.Color() },
       sun: { value: new THREE.Color() },
       sunAt: { value: SUN },
+      sunGlow: { value: 1 },
       farShow: reveal.farShow,
     },
     vertexShader: `
@@ -436,6 +509,7 @@ function skyMaterial(): THREE.ShaderMaterial {
       uniform vec3 haze;
       uniform vec3 sun;
       uniform vec3 sunAt;
+      uniform float sunGlow;
       varying vec3 vWay;
       ${DITHER_GLSL}
       void main() {
@@ -444,6 +518,8 @@ function skyMaterial(): THREE.ShaderMaterial {
         vec3 tone = mix(haze, top, smoothstep(0.02, 0.55, way.y));
         float near = max(0.0, dot(way, sunAt));
         tone = mix(tone, sun, 0.5 * pow(near, 28.0) + smoothstep(0.9988, 0.9993, near));
+        // The disc itself brighter than white, so it glows.
+        tone += sun * (sunGlow - 1.0) * smoothstep(0.9986, 0.9993, near);
         gl_FragColor = vec4(tone, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -489,78 +565,179 @@ function dustMaterial(): THREE.ShaderMaterial {
   });
 }
 
+/**
+ * The car's shadow from the sun: its footprint swept away from the sun, long when the sun is low, softening
+ * as it goes. Drawn on a square round the car, in the stage's own metres; `heading` turns the footprint.
+ */
+function sunShadowMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      color: { value: new THREE.Color() },
+      strength: { value: 0 },
+      centre: { value: new THREE.Vector2() },
+      ahead: { value: new THREE.Vector2(1, 0) },
+      away: { value: new THREE.Vector2() },
+    },
+    vertexShader: `
+      varying vec2 vAt;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vAt = world.xz;
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }`,
+    fragmentShader: `
+      uniform vec3 color;
+      uniform float strength;
+      uniform vec2 centre;
+      uniform vec2 ahead;
+      uniform vec2 away;
+      varying vec2 vAt;
+      float footprint(vec2 p) {
+        vec2 local = vec2(dot(p, ahead), dot(p, vec2(-ahead.y, ahead.x)));
+        vec2 d = abs(local) - vec2(2.1, 0.75);
+        return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.15;
+      }
+      void main() {
+        vec2 p = vAt - centre;
+        float dark = 0.0;
+        for (int i = 0; i < 6; i++) {
+          float t = float(i) / 5.0;
+          float soft = 0.25 + t * 0.9;
+          dark = max(dark, (1.0 - smoothstep(-soft, soft, footprint(p - away * t))) * (1.0 - t * 0.45));
+        }
+        if (dark < 0.004) discard;
+        gl_FragColor = vec4(color, dark * strength);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+  });
+}
+
+/** The car's lamps as points of light brighter than white, so they glow: seen only from the way each faces. */
+function glowMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { pixels: { value: 600 }, brightness: { value: 0 } },
+    vertexShader: `
+      attribute vec3 tint;
+      attribute vec3 facing;
+      uniform float pixels;
+      uniform float brightness;
+      varying vec3 vTint;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        float toward = dot(normalize(cameraPosition - world.xyz), facing);
+        vTint = tint * brightness * smoothstep(-0.1, 0.6, toward);
+        vec4 seen = viewMatrix * world;
+        gl_PointSize = 0.7 * pixels / max(0.5, -seen.z);
+        gl_Position = projectionMatrix * seen;
+      }`,
+    fragmentShader: `
+      varying vec3 vTint;
+      void main() {
+        float r = length(gl_PointCoord - 0.5) * 2.0;
+        float glow = exp(-r * r * 5.0);
+        if (glow < 0.01) discard;
+        gl_FragColor = vec4(vTint * glow, 1.0);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+}
+
+/** Where the lamps are on the car, in metres from its middle: ahead, to the right, up, and which way each shines (1 forward, -1 back). */
+const LAMPS = [
+  [2.28, 0.6, 0.66, 1],
+  [2.28, -0.6, 0.66, 1],
+  [-2.3, 0.62, 0.86, -1],
+  [-2.3, -0.62, 0.86, -1],
+] as const;
+
 export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   const quality = options.quality ?? 'standard';
-  const { mostDust, antialias } = QUALITY[quality];
-  // See-through, so the drawing sheet can show through the stage on the way in.
-  const renderer = new THREE.WebGLRenderer({ antialias, alpha: true, powerPreference: 'high-performance' });
+  const { mostDust, antialias, bloom, shadow: casts } = QUALITY[quality];
+  // See-through, so the drawing sheet can show through the stage on the way in. The edges are smoothed in
+  // the picture the stage is drawn into (`post.ts`), not on the screen.
+  const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' });
+  // Counted over the whole frame, the glow and the grade included, not only its last draw.
+  renderer.info.autoReset = false;
   let scale = 1;
   renderer.setPixelRatio(drawnRatio(quality, window.devicePixelRatio));
+  const picture = createPost(renderer, { bloom, samples: antialias ? 4 : 0 });
   const canvas = renderer.domElement;
   const scene = new THREE.Scene();
   const fog = new THREE.Fog(0, SKIES.dusk.fog.near, SKIES.dusk.fog.far);
   scene.fog = fog;
   const camera = new THREE.PerspectiveCamera(58, 1, NEAR.outside, 2600);
 
-  /** A flat colour, lit by the headlights where they fall. The sky and the hills are too far away for them. */
-  const flat = (options: THREE.MeshBasicMaterialParameters = {}) => litByLamps(new THREE.MeshBasicMaterial(options));
+  /**
+   * A thing's own colour, lit by the sun and the sky (`SKIES`) and by the headlights where they fall. Matt
+   * unless it says otherwise. The sky and the hills are too far away for any of it.
+   */
+  const flat = (options: THREE.MeshStandardMaterialParameters = {}) => litByLamps(new THREE.MeshStandardMaterial({ roughness: 0.9, ...options }));
   const far = (options: THREE.MeshBasicMaterialParameters = {}) => new THREE.MeshBasicMaterial(options);
   /**
-   * Painted on the ground: drawn first, in order, and never in the way of anything standing on it. In one
-   * pass: three draws a see-through, two-sided material twice, its far side and then its near one, and the
-   * far side of the ground is never in view.
+   * Painted on the ground, with the grain of what it is (`SURFACES`): drawn first, in order, and never in the
+   * way of anything standing on it. In one pass: three draws a see-through, two-sided material twice, its far
+   * side and then its near one, and the far side of the ground is never in view.
    */
-  const ground = (options: THREE.MeshBasicMaterialParameters = {}) => flat({ depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, ...options });
+  const ground = (surface: Surface, options: THREE.MeshStandardMaterialParameters = {}) =>
+    litByLamps(new THREE.MeshStandardMaterial({ roughness: surface.roughness, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, ...options }), 3.2, surface);
   const mat = {
     sky: skyMaterial(),
     farHills: dithered(far({ fog: false, depthWrite: false, side: THREE.DoubleSide })),
     nearHills: dithered(far({ fog: false, depthWrite: false, side: THREE.DoubleSide })),
-    savannah: ground(),
-    verge: ground(),
-    road: ground(),
-    ruts: ground({ transparent: true, opacity: 0.2 }),
-    paperLine: ground(),
-    inkLine: ground(),
-    berm: flat({ vertexColors: true }),
-    trunk: flat({ vertexColors: true }),
-    canopy: flat({ vertexColors: true }),
-    rock: flat({ vertexColors: true }),
-    tuft: flat({ vertexColors: true }),
-    ink: flat(),
-    paper: flat(),
-    gold: flat(),
-    water: ground(),
-    gully: ground(),
-    plank: ground(),
-    post: flat({ vertexColors: true }),
-    rail: flat({ side: THREE.DoubleSide }),
-    zebra: flat({ vertexColors: true }),
-    stripe: flat({ vertexColors: true }),
-    giraffe: flat({ vertexColors: true }),
-    giraffePatch: flat({ vertexColors: true }),
-    warthog: flat({ vertexColors: true }),
-    warthogDark: flat({ vertexColors: true }),
-    ostrich: flat({ vertexColors: true }),
-    ostrichPale: flat({ vertexColors: true }),
-    flamingo: flat({ vertexColors: true }),
-    flamingoDark: flat({ vertexColors: true }),
-    grass: ground(),
-    sand: ground(),
-    sandRipple: ground({ transparent: true, opacity: 0.35 }),
-    mud: ground(),
-    puddle: ground({ transparent: true, opacity: 0.55 }),
-    steel: flat({ side: THREE.DoubleSide }),
-    kerbRed: ground(),
-    kerbWhite: ground(),
-    marker: flat({ vertexColors: true }),
-    // The reflectors on the markers: they flash back at the headlights.
-    reflector: litByLamps(new THREE.MeshBasicMaterial(), 9),
+    savannah: ground(SURFACES.grass),
+    verge: ground(SURFACES.gravel),
+    road: ground(SURFACES.gravel),
+    ruts: ground(SURFACES.gravel, { transparent: true, opacity: 0.2 }),
+    paperLine: ground(SURFACES.paint),
+    inkLine: ground(SURFACES.paint),
+    berm: flat(),
+    trunk: flat(),
+    canopy: flat(),
+    rock: flat({ roughness: 0.8 }),
+    tuft: flat({ roughness: 1 }),
+    ink: flat({ roughness: 0.6 }),
+    paper: flat({ roughness: 0.6 }),
+    gold: flat({ roughness: 0.45, metalness: 0.3 }),
+    water: ground(SURFACES.water),
+    gully: ground(SURFACES.mud),
+    plank: ground(SURFACES.wood),
+    post: flat({ roughness: 0.7 }),
+    rail: flat({ side: THREE.DoubleSide, roughness: 0.7 }),
+    zebra: flat(),
+    stripe: flat(),
+    giraffe: flat(),
+    giraffePatch: flat(),
+    warthog: flat(),
+    warthogDark: flat(),
+    ostrich: flat(),
+    ostrichPale: flat(),
+    flamingo: flat(),
+    flamingoDark: flat(),
+    grass: ground(SURFACES.grass),
+    sand: ground(SURFACES.sand),
+    sandRipple: ground(SURFACES.sand, { transparent: true, opacity: 0.35 }),
+    mud: ground(SURFACES.mud),
+    puddle: ground(SURFACES.water, { transparent: true, opacity: 0.55 }),
+    steel: flat({ side: THREE.DoubleSide, roughness: 0.45, metalness: 0.6 }),
+    kerbRed: ground(SURFACES.paint),
+    kerbWhite: ground(SURFACES.paint),
+    marker: flat({ roughness: 0.6 }),
+    // The reflectors on the markers: they flash back at the headlights, and glow with it at night.
+    reflector: litByLamps(new THREE.MeshStandardMaterial({ roughness: 0.4 }), 'reflector'),
     wire: new THREE.LineBasicMaterial(),
     dust: dustMaterial(),
   };
+  /** Everything the sun and the sky light. */
+  const litMaterials = Object.values(mat).filter((m): m is THREE.MeshStandardMaterial => m instanceof THREE.MeshStandardMaterial);
   let layer = -30;
   /** Add something that is behind or under everything else. Each is drawn over the one before. */
   const backdrop = (geometry: THREE.BufferGeometry, material: THREE.Material, parent: THREE.Object3D = scene): THREE.Mesh => {
+    if (!geometry.hasAttribute('normal')) geometry.computeVertexNormals();
     const mesh = new THREE.Mesh(geometry, material);
     mesh.renderOrder = layer++;
     mesh.frustumCulled = false;
@@ -642,7 +819,7 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
       backdrop(lay(a, b, across(-half - 0.5, half + 0.5), 0.5), mat.gully);
       const bars: THREE.BufferGeometry[] = [];
       for (let d = a + 0.1; d < b; d += 0.32) bars.push(lay(d, d + 0.12, across(-half - 0.5, half + 0.5), 0.12));
-      scene.add(new THREE.Mesh(joined(bars).translate(0, 0.02, 0), mat.steel));
+      scene.add(new THREE.Mesh(shaded(joined(bars).translate(0, 0.02, 0), false), mat.steel));
     } else if (kind === 'splash') {
       backdrop(lay(a, b, across(-30, 30)), mat.water);
     }
@@ -750,7 +927,7 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
       spot.scale.setScalar(1);
       return 1;
     });
-    for (const side of [-1, 1]) scene.add(new THREE.Mesh(lay(bridge.from - 1.5, bridge.to + 1.5, [[side * deck, 0.6], [side * deck, 0.95]], 2), mat.rail));
+    for (const side of [-1, 1]) scene.add(new THREE.Mesh(shaded(lay(bridge.from - 1.5, bridge.to + 1.5, [[side * deck, 0.6], [side * deck, 0.95]], 2), false), mat.rail));
   }
 
   // --- Edge markers: a white post with a reflector every 25 metres down each side, where it is road and not water or a gap
@@ -1010,6 +1187,38 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   dust.renderOrder = 5;
   scene.add(dust);
 
+  // --- The sun and the sky's light, and the car's shadow from the sun
+  const sunlight = new THREE.DirectionalLight(0xffffff, 1);
+  scene.add(sunlight, sunlight.target);
+  const sunShadow = new THREE.Mesh(new THREE.PlaneGeometry(24, 24).rotateX(-Math.PI / 2), sunShadowMaterial());
+  sunShadow.frustumCulled = false;
+  scene.add(sunShadow);
+  const shadowAt = sunShadow.material.uniforms;
+
+  // --- The car's lamps, glowing
+  const glowShape = new THREE.BufferGeometry();
+  const glowAt = new THREE.BufferAttribute(new Float32Array(LAMPS.length * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  const glowFacing = new THREE.BufferAttribute(new Float32Array(LAMPS.length * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  glowShape.setAttribute('position', glowAt);
+  glowShape.setAttribute('facing', glowFacing);
+  glowShape.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(LAMPS.length * 3), 3));
+  const glows = new THREE.Points(glowShape, glowMaterial());
+  glows.frustumCulled = false;
+  glows.renderOrder = 6;
+  glows.visible = false;
+  scene.add(glows);
+
+  // --- What the car's paint and the stage's shiny things reflect: the stage's own sky, made into an
+  // environment whenever its colours or the time of day change.
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const skyBox = new THREE.Scene();
+  const skyGround = new THREE.MeshBasicMaterial();
+  skyBox.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), mat.sky), new THREE.Mesh(new THREE.CircleGeometry(95, 24).rotateX(-Math.PI / 2).translate(0, -1.2, 0), skyGround));
+  /** The sky as the car sees it, and as the stage is lit by it. */
+  let environments: THREE.WebGLRenderTarget[] = [];
+  /** The light of the time of day: dusk until `setLight` says otherwise. */
+  let sky = SKIES.dusk;
+
   let themeScope: Element | undefined;
   let haze = new THREE.Color();
   let revealing = false;
@@ -1066,6 +1275,17 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     mat.kerbWhite.color = token('--kerb-white');
     mat.marker.color = token('--marker');
     mat.reflector.color = token('--reflector');
+    shadowAt.color!.value = token('--stage-shade');
+    const tints = glowShape.getAttribute('tint') as THREE.BufferAttribute;
+    const [head, tail] = [token('--sun').lerp(new THREE.Color(1, 1, 1), 0.6).multiplyScalar(6), token('--tail-glow').multiplyScalar(2.5)];
+    LAMPS.forEach(([, , , way], i) => {
+      const { r, g, b } = way > 0 ? head : tail;
+      tints.setXYZ(i, r, g, b);
+    });
+    tints.needsUpdate = true;
+    sunlight.color = token('--sun');
+    skyGround.color = mat.savannah.color.clone().multiplyScalar(0.55);
+    relight();
     // On the earth the car's shadow is brown, not the blue it casts on the drawing sheet.
     car.applyTheme((name) => token(name === '--ground-shade' ? '--stage-shade' : name));
     inside.trim.color = token('--body-dark');
@@ -1077,23 +1297,78 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   };
   applyTheme();
 
+  /**
+   * The sky as an environment for what reflects it, and the light it throws: set so the flat ground comes out
+   * near its own colour, as a share of how bright the sky is, so a dark night sky lights as much as a bright one.
+   */
+  function relight(): void {
+    const show = reveal.farShow.value;
+    reveal.farShow.value = 1;
+    const tones = mat.sky.uniforms;
+    const real = { top: tones.top!.value as THREE.Color, haze: tones.haze!.value as THREE.Color, sun: tones.sun!.value as THREE.Color, ground: skyGround.color };
+    const forCar = pmrem.fromScene(skyBox, 0.02, 0.1, 400);
+    // The stage is lit by the same sky with most of its colour taken out, so each thing's own colour shows
+    // through it rather than the sky's: an orange dusk would otherwise turn the road orange twice over.
+    const grey = (colour: THREE.Color): THREE.Color => colour.clone().lerp(new THREE.Color().setScalar(brightness(colour)), SKY_GREY);
+    // Without the sun's disc and glow, too, which the sun's own light already gives: at night the moon would
+    // otherwise light the stage many times over, as the sky's light is scaled up to make up for a dark sky.
+    const glow = tones.sunGlow!.value as number;
+    [tones.top!.value, tones.haze!.value, tones.sun!.value, skyGround.color] = [grey(real.top), grey(real.haze), grey(real.top), grey(real.ground)];
+    tones.sunGlow!.value = 1;
+    const forStage = pmrem.fromScene(skyBox, 0.02, 0.1, 400);
+    [tones.top!.value, tones.haze!.value, tones.sun!.value, skyGround.color] = [real.top, real.haze, real.sun, real.ground];
+    tones.sunGlow!.value = glow;
+    reveal.farShow.value = show;
+    for (const old of environments) old.dispose();
+    environments = [forCar, forStage];
+    scene.environment = forCar.texture;
+    const bright = Math.max(0.002, brightness(real.top.clone().multiplyScalar(0.65).add(real.haze.clone().multiplyScalar(0.35))));
+    for (const m of litMaterials) {
+      m.envMap = forStage.texture;
+      m.envMapIntensity = sky.skylight / bright;
+    }
+    // Water mirrors the sky itself, in its own colours, over its own colour.
+    for (const m of [mat.water, mat.puddle]) {
+      m.envMap = forCar.texture;
+      m.envMapIntensity = 0.6;
+    }
+  }
+
   const setLight = (light: Light): void => {
-    const sky = SKIES[light];
+    sky = SKIES[light];
     SUN.set(...sky.sun).normalize();
     fog.near = sky.fog.near;
     fog.far = sky.fog.far;
-    // The car's paint is lit by the studio: at night it is turned down, and the headlights do the rest.
-    renderer.toneMappingExposure = sky.exposure;
+    sunlight.position.copy(SUN).multiplyScalar(100);
+    sunlight.intensity = sky.sunlight;
+    mat.sky.uniforms.sunGlow!.value = sky.sunGlow;
+    reflectorGain.value = sky.dark ? 40 : 9;
+    picture.setGrade(sky.grade);
+    // The shadow falls away from the sun, longer the lower it is, and is as dark as the sun is strong against the sky.
+    const height = Math.max(0.08, SUN.y);
+    const long = Math.min(7, 1.3 / Math.tan(Math.asin(Math.min(0.999, height))));
+    const level = Math.hypot(SUN.x, SUN.z) || 1;
+    shadowAt.away!.value.set((-SUN.x / level) * long, (-SUN.z / level) * long);
+    const direct = (sky.sunlight * height) / Math.PI;
+    shadowAt.strength!.value = (0.9 * direct) / (direct + sky.skylight * 0.6);
   };
+  setLight('dusk');
 
+  const drawn = new THREE.Vector2();
+  const fitPost = (): void => {
+    renderer.getDrawingBufferSize(drawn);
+    picture.setSize(drawn.x, drawn.y);
+  };
   const setScale = (share: number): void => {
     if (share === scale) return;
     scale = share;
     renderer.setPixelRatio(drawnRatio(quality, window.devicePixelRatio, scale));
+    fitPost();
   };
 
   const resize = (width: number, height: number): void => {
     renderer.setSize(width, height, false);
+    fitPost();
     camera.aspect = width / Math.max(1, height);
     camera.updateProjectionMatrix();
   };
@@ -1166,14 +1441,41 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     }
     dustAt.needsUpdate = dustWidth.needsUpdate = dustFade.needsUpdate = dustWet.needsUpdate = true;
     dustShape.setDrawRange(0, count);
-    mat.dust.uniforms.pixels!.value = canvas.height / (2 * Math.tan((view.fov * Math.PI) / 360));
+    const pixels = canvas.height / (2 * Math.tan((view.fov * Math.PI) / 360));
+    mat.dust.uniforms.pixels!.value = pixels;
 
-    renderer.render(scene, camera);
+    // The shadow from the sun, on the ground under the car. Not on the way in: there is no ground to fall on yet.
+    sunShadow.visible = casts && !revealing;
+    if (sunShadow.visible) {
+      sunShadow.position.set(at.x, view.lift - view.air + 0.03, at.y);
+      shadowAt.centre!.value.set(at.x, at.y);
+      shadowAt.ahead!.value.set(ax, ay);
+    }
+    // The lamps, seen from outside the car. Not on the way in, where they would light the sheet.
+    glows.visible = view.lamps > 0 && near === NEAR.outside && !revealing;
+    if (glows.visible) {
+      LAMPS.forEach(([along, right, up, way], i) => {
+        glowAt.setXYZ(i, at.x + ax * along - ay * right, view.lift + up, at.y + ay * along + ax * right);
+        glowFacing.setXYZ(i, ax * way, 0, ay * way);
+      });
+      glowAt.needsUpdate = glowFacing.needsUpdate = true;
+      const uniforms = (glows.material as THREE.ShaderMaterial).uniforms;
+      uniforms.pixels!.value = pixels;
+      uniforms.brightness!.value = Math.max(0.2, view.lamps);
+    }
+
+    renderer.info.reset();
+    // On the way in there is no glow: the sheet shows through, and a glow there would light it.
+    picture.render(scene, camera, !revealing);
   };
 
-  lightStudio(renderer, scene);
-  // Have the shaders ready before the first frame, so the cut into the stage does not stutter.
+  // Have the shaders ready before the first frame, so the cut into the stage does not stutter: those of
+  // what is hidden at first too (the animals, the lamps' glow), and the picture's own steps.
+  const hidden = [glows, ...Object.values(flocks).flat()];
+  for (const object of hidden) object.visible = true;
   renderer.compile(scene, camera);
+  for (const object of hidden) object.visible = false;
+  picture.warm();
 
   const setReveal = (reach: number, at: { x: number; y: number } = { x: 0, y: 0 }, farShow = 1): void => {
     const whole = !Number.isFinite(reach);
@@ -1227,7 +1529,11 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
       geometry?.dispose();
       for (const m of material === undefined ? [] : Array.isArray(material) ? material : [material]) m.dispose();
     });
-    scene.environment?.dispose();
+    for (const old of environments) old.dispose();
+    pmrem.dispose();
+    skyBox.traverse((object) => (object as THREE.Mesh).geometry?.dispose());
+    skyGround.dispose();
+    picture.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
   };
