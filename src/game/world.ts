@@ -590,53 +590,11 @@ function dustMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * The car's shadow from the sun: its footprint swept away from the sun, long when the sun is low, softening
- * as it goes. Drawn on a square round the car, in the stage's own metres; `heading` turns the footprint.
+ * The car's shadow from the sun, drawn from the sun's side into a map that follows the car: the map's size in
+ * pixels, how far round the car it reaches and how far off the sun is drawn from, in metres, how soft its edge
+ * is, and how far it is pushed off the surfaces it falls from, so they do not shadow themselves.
  */
-function sunShadowMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      color: { value: new THREE.Color() },
-      strength: { value: 0 },
-      centre: { value: new THREE.Vector2() },
-      ahead: { value: new THREE.Vector2(1, 0) },
-      away: { value: new THREE.Vector2() },
-    },
-    vertexShader: `
-      varying vec2 vAt;
-      void main() {
-        vec4 world = modelMatrix * vec4(position, 1.0);
-        vAt = world.xz;
-        gl_Position = projectionMatrix * viewMatrix * world;
-      }`,
-    fragmentShader: `
-      uniform vec3 color;
-      uniform float strength;
-      uniform vec2 centre;
-      uniform vec2 ahead;
-      uniform vec2 away;
-      varying vec2 vAt;
-      float footprint(vec2 p) {
-        vec2 local = vec2(dot(p, ahead), dot(p, vec2(-ahead.y, ahead.x)));
-        vec2 d = abs(local) - vec2(2.1, 0.75);
-        return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.15;
-      }
-      void main() {
-        vec2 p = vAt - centre;
-        float dark = 0.0;
-        for (int i = 0; i < 6; i++) {
-          float t = float(i) / 5.0;
-          float soft = 0.25 + t * 0.9;
-          dark = max(dark, (1.0 - smoothstep(-soft, soft, footprint(p - away * t))) * (1.0 - t * 0.45));
-        }
-        if (dark < 0.004) discard;
-        gl_FragColor = vec4(color, dark * strength);
-        #include <colorspace_fragment>
-      }`,
-    transparent: true,
-    depthWrite: false,
-  });
-}
+const SHADOW = { size: 1024, reach: 3.2, away: 30, soft: 2.5, bias: -0.0004, normalBias: 0.03 } as const;
 
 /** The car's lamps as points of light brighter than white, so they glow: seen only from the way each faces. */
 function glowMaterial(): THREE.ShaderMaterial {
@@ -1272,13 +1230,24 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   dust.renderOrder = 5;
   scene.add(dust);
 
-  // --- The sun and the sky's light, and the car's shadow from the sun
+  // --- The sun and the sky's light, and the car's shadow from the sun, on the ground and on the car itself.
+  // Which of the car's parts cast it and take it is the car's to say (`carModel.ts`); the drawing's car casts none.
   const sunlight = new THREE.DirectionalLight(0xffffff, 1);
   scene.add(sunlight, sunlight.target);
-  const sunShadow = new THREE.Mesh(new THREE.PlaneGeometry(24, 24).rotateX(-Math.PI / 2), sunShadowMaterial());
-  sunShadow.frustumCulled = false;
-  scene.add(sunShadow);
-  const shadowAt = sunShadow.material.uniforms;
+  if (casts) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Drawn once a frame (in `draw`), for every picture drawn in it: the water's reflection and the stage.
+    renderer.shadowMap.autoUpdate = false;
+    sunlight.castShadow = true;
+    const { shadow } = sunlight;
+    shadow.mapSize.setScalar(SHADOW.size);
+    shadow.radius = SHADOW.soft;
+    shadow.bias = SHADOW.bias;
+    shadow.normalBias = SHADOW.normalBias;
+    Object.assign(shadow.camera, { left: -SHADOW.reach, right: SHADOW.reach, top: SHADOW.reach, bottom: -SHADOW.reach, near: 1, far: SHADOW.away * 2 });
+    shadow.camera.updateProjectionMatrix();
+  }
 
   // --- The car's lamps, glowing
   const glowShape = new THREE.BufferGeometry();
@@ -1317,9 +1286,10 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   camera.layers.enable(GROUND);
   scene.traverse((object) => {
     const { material } = object as THREE.Mesh;
-    if (material && !Array.isArray(material) && onGround.has(material)) object.layers.set(GROUND);
+    if (!material || Array.isArray(material) || !onGround.has(material)) return;
+    object.layers.set(GROUND);
+    object.receiveShadow = casts;
   });
-  sunShadow.layers.set(GROUND);
   /** Where the water is: the middle of the ford and of every splash. */
   const pools = [...(hasWater ? [(water.from + water.to) / 2] : []), ...patches.filter((p) => p.kind === 'splash').map((p) => (p.from + p.to) / 2)].map((d) => roadFrame(stage, d));
   const below = new THREE.PerspectiveCamera();
@@ -1393,7 +1363,6 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     mat.kerbWhite.color = token('--kerb-white');
     mat.marker.color = token('--marker');
     mat.reflector.color = token('--reflector');
-    shadowAt.color!.value = token('--stage-shade');
     const tints = glowShape.getAttribute('tint') as THREE.BufferAttribute;
     const [head, tail] = [token('--sun').lerp(new THREE.Color(1, 1, 1), 0.6).multiplyScalar(6), token('--tail-glow').multiplyScalar(2.5)];
     LAMPS.forEach(([, , , way], i) => {
@@ -1462,13 +1431,6 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     mat.sky.uniforms.sunGlow!.value = sky.sunGlow;
     reflectorGain.value = sky.dark ? 40 : 9;
     picture.setGrade(sky.grade);
-    // The shadow falls away from the sun, longer the lower it is, and is as dark as the sun is strong against the sky.
-    const height = Math.max(0.08, SUN.y);
-    const long = Math.min(7, 1.3 / Math.tan(Math.asin(Math.min(0.999, height))));
-    const level = Math.hypot(SUN.x, SUN.z) || 1;
-    shadowAt.away!.value.set((-SUN.x / level) * long, (-SUN.z / level) * long);
-    const direct = (sky.sunlight * height) / Math.PI;
-    shadowAt.strength!.value = (0.9 * direct) / (direct + sky.skylight * 0.6);
   };
   setLight('dusk');
 
@@ -1563,13 +1525,10 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     const pixels = canvas.height / (2 * Math.tan((view.fov * Math.PI) / 360));
     mat.dust.uniforms.pixels!.value = pixels;
 
-    // The shadow from the sun, on the ground under the car. Not on the way in: there is no ground to fall on yet.
-    sunShadow.visible = casts && !revealing;
-    if (sunShadow.visible) {
-      sunShadow.position.set(at.x, view.lift - view.air + 0.03, at.y);
-      shadowAt.centre!.value.set(at.x, at.y);
-      shadowAt.ahead!.value.set(ax, ay);
-    }
+    // The sun stands off over the car, so the shadow's map follows it, and the map is drawn again for this frame.
+    sunlight.target.position.set(at.x, view.lift, at.y);
+    sunlight.position.copy(SUN).multiplyScalar(SHADOW.away).add(sunlight.target.position);
+    renderer.shadowMap.needsUpdate = casts;
     // The lamps, seen from outside the car. Not on the way in, where they would light the sheet.
     glows.visible = view.lamps > 0 && near === NEAR.outside && !revealing;
     if (glows.visible) {

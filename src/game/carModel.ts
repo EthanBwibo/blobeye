@@ -125,6 +125,13 @@ const GLOW = { head: 4, running: 0.6, brake: 3.4 } as const;
  * the amber and clear lenses, the tyres), but the paint, the wheels and the tail lamps take the site's colours,
  * and the paint is a clearcoat over metallic blue. They reflect the stage's sky (`scene.environment`).
  */
+/**
+ * The looks that cast the car's shadow from the sun, where the stage draws one: its outline from the sun, the
+ * body, windows, bumpers, sills and tyres, in about half the car's triangles. The chrome, the lamps and the rims
+ * are inside that outline, or too small to show in it.
+ */
+const CASTS = new Set(['paint', 'black', 'matte', 'tyre']);
+
 export function createStageCar(model: CarModel): StageCar {
   const group = new THREE.Group();
   const own = new Map<string, THREE.MeshStandardMaterial>();
@@ -143,6 +150,8 @@ export function createStageCar(model: CarModel): StageCar {
   for (const [name, part] of model.body) {
     const mesh = new THREE.Mesh(part.geometry, look(name));
     mesh.name = name;
+    mesh.castShadow = CASTS.has(name);
+    mesh.receiveShadow = !mesh.material.transparent;
     group.add(mesh);
   }
 
@@ -150,6 +159,8 @@ export function createStageCar(model: CarModel): StageCar {
   const turning = [...model.wheel].map(([name, part]) => {
     const wheels = new THREE.InstancedMesh(part.geometry, look(name), model.wheels.length);
     wheels.name = `wheel ${name}`;
+    wheels.castShadow = CASTS.has(name);
+    wheels.receiveShadow = true;
     // Always beside the body, so never out of view when it is not.
     wheels.frustumCulled = false;
     group.add(wheels);
