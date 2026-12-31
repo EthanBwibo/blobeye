@@ -47,6 +47,28 @@ describe('the car', () => {
     expect(names(solid.each)).toEqual(names(fading.each));
   });
 
+  it('keeps the texture coordinates its finishes are drawn with, joined or apart', () => {
+    /** The materials with a finish, and those of them drawn somewhere without texture coordinates. */
+    const finishes = (group: THREE.Object3D) => {
+      const seen = { finished: new Set<string>(), bare: new Set<string>() };
+      group.traverseVisible((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+          if (!material.normalMap) continue;
+          seen.finished.add(material.name);
+          if (!object.geometry.hasAttribute('uv')) seen.bare.add(material.name);
+        }
+      });
+      return { finished: [...seen.finished].sort(), bare: [...seen.bare] };
+    };
+    const car = createCar();
+    const solid = finishes(car.group);
+    expect(solid.finished).toEqual(expect.arrayContaining(['dark', 'gold', 'metal', 'tyre']));
+    expect(solid.bare).toEqual([]);
+    car.setOpacity(0.5);
+    expect(finishes(car.group)).toEqual(solid);
+  });
+
   it('is drawn part by part while it fades, and joined again once it is solid', () => {
     const car = createCar();
     const solid = drawn(car.group).draws;
