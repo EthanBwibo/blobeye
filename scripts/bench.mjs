@@ -137,7 +137,7 @@ try {
         // A build from before the quality levels says nothing of either.
         if (opts.quality && result.quality !== undefined && result.quality !== opts.quality) fail(`Asked for ${opts.quality}, got ${result.quality}`);
         if (result.scale !== undefined && result.scale !== 1) fail(`The run was drawn at ${result.scale} of its level's size: the automatic resolution should be off`);
-        const kept = JSON.parse(await evaluate('JSON.stringify(Object.keys(localStorage))')).filter((key) => /^blobeye\.rally\.(top|run|ghost)/.test(key));
+        const kept = JSON.parse(await evaluate('JSON.stringify(Object.keys(localStorage))')).filter((key) => /^blobeye\.rally\.(top|run|ghost)(\.|$)/.test(key));
         if (kept.length) fail(`The run kept ${kept.join(', ')} on the device`);
         results.push({ run, build: build.name, ...result });
         const who = builds.length > 1 ? `${build.name} ` : '';
