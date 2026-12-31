@@ -410,9 +410,9 @@ function joinParts(frame: THREE.Object3D): { whole: THREE.Group; apart: THREE.Gr
       if (object instanceof THREE.Mesh) {
         // Indexed, so a shape that shares its corners keeps sharing them.
         if (!shape.index) shape.setIndex(Array.from({ length: shape.getAttribute('position').count }, (_, i) => i));
-        const materials: THREE.Material[] = Array.isArray(object.material) ? object.material : [object.material];
-        if (shape.groups.length === 0) keep(materials[0]!, false, shape);
-        for (const { start, count, materialIndex = 0 } of shape.groups) keep(materials[materialIndex]!, false, slice(shape, start, count));
+        // As three draws it: a mesh of one material is drawn whole, groups or not, and one of several a group at a time.
+        if (!Array.isArray(object.material)) keep(object.material, false, shape);
+        else for (const { start, count, materialIndex = 0 } of shape.groups) if (object.material[materialIndex]) keep(object.material[materialIndex], false, slice(shape, start, count));
         return;
       }
       // A line through points, or round them, as the segments it is made of.
