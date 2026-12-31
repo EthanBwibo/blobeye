@@ -78,3 +78,7 @@ Car facts are tracked in [docs/FACTS.md](docs/FACTS.md) with sources. Pipe routi
 ## Licence
 
 Code is MIT licensed. See [LICENSE](LICENSE). Subaru, Impreza, WRX and STI are trademarks of Subaru Corporation.
+
+### Credits and other licences
+
+- The favicon, touch icon (`public/apple-touch-icon.png`, drawn from `favicon.svg`), share image and screenshots are this project's own, under the same MIT licence.
