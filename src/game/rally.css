@@ -130,7 +130,8 @@
   --ostrich:#0E0C0B; --ostrich-pale:#4A4038; --flamingo:#5A3436; --flamingo-dark:#120C0C;
   --tail-red:#E0281E; --tail-glow:#FF5A40;
 }
-#rally .call small{font-size:10px; color:var(--ink-soft)}
+#rally .call small{font-size:10px; color:var(--ink-soft); line-height:1.6}
+#rally .call small a{color:inherit; text-transform:none}
 
 /* The co-driver's calls (src/game/paceIcons.ts): the next one large at the top centre, the one after smaller beside it */
 #rally .pace{position:absolute; left:50%; top:16px; transform:translateX(-50%); display:flex; align-items:flex-start; gap:12px; pointer-events:none}
