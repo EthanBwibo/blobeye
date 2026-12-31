@@ -20,7 +20,7 @@ The stages are built in code from a list of points (`src/game/stages.ts`): the r
 
 ## How it plays
 
-- **Driving.** The arrow keys or WASD, Space for the handbrake. On a phone you steer with a wheel, by tilting, or with two arrow pads, and the handbrake lever can be shown. The car runs in fixed steps, so a run is the same on a slow screen as on a fast one.
+- **Driving.** The arrow keys or WASD, Space for the handbrake. On a phone you steer with a wheel, by tilting, or with two arrow pads, and the handbrake lever can be shown. A gamepad works too: the left stick steers, the right trigger drives, the left trigger brakes and the bottom button (A, or Cross) is the handbrake; the triggers are as gentle as they are pressed. The car runs in fixed steps, so a run is the same on a slow screen as on a fast one.
 - **The co-driver.** Pace notes come up ahead of each corner and hazard, spoken if the voice is on.
 - **Hazards.** Rocks, water, crests that lift the car, and animals that cross the road. Hitting an animal puts 5 seconds on the clock.
 - **Getting back.** If the car leaves the road, R puts it back on.

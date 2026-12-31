@@ -16,6 +16,7 @@ import { CAMERA_NAMES, chaseFov, chaseView, countdown, mountFov, mountView, newC
 import { angleToRoad, dueCalls, isStale, joinCalls, newWrongWay, stepWrongWay, wantsLights, type WrongWay } from './codriver';
 import { beatsGhost, finishGhost, ghostAt, ghostText, newRecorder, packReplay, parseGhost, record, unpackReplay, type Ghost, type Recorder } from './ghost';
 import { carSpeeds, easeSteer, engineRpm, gearFor, type DriveInput } from './handling';
+import { firstPad } from './gamepad';
 import { groundAt } from './hazards';
 import { kmh, needleAngle, revMeterSvg, DIAL } from './instruments';
 import { boardKey, openBoard, SEASON, STAGE_ID, type Board } from './leaderboard';
@@ -795,7 +796,9 @@ export function startRally(host: RallyHost): Rally {
   window.addEventListener('blur', letGo);
 
   const down = (...codes: string[]) => codes.some((c) => held.has(c));
-  const throttleHeld = (): boolean => down('ArrowUp', 'KeyW') || (pads?.read().throttle ?? false);
+  /** A gamepad's controls, read once a frame (`gamepad.ts`); null without one. */
+  let pad: ReturnType<typeof firstPad> = null;
+  const throttleHeld = (): boolean => down('ArrowUp', 'KeyW') || (pads?.read().throttle ?? false) || (pad?.throttle ?? 0) > 0;
   const readInput = (dt: number): DriveInput => {
     if (host.driver) {
       const input = countdown(waited).held ? { throttle: 0, brake: 0, steer: 0 } : host.driver(stage, trial);
@@ -804,7 +807,11 @@ export function startRally(host: RallyHost): Rally {
     }
     const keys = (down('ArrowRight', 'KeyD') ? 1 : 0) - (down('ArrowLeft', 'KeyA') ? 1 : 0);
     const touched = pads?.read();
-    if (steering === 'tilt' && touched && keys === 0 && tiltNow.heard) {
+    pad = firstPad();
+    if (keys === 0 && pad && pad.steer !== 0) {
+      // The stick turns the wheel as far as it is pushed, like the drawn wheel.
+      steer += (pad.steer - steer) * (1 - Math.exp(-dt * 16));
+    } else if (steering === 'tilt' && touched && keys === 0 && tiltNow.heard) {
       // The phone is a wheel: follow it closely, but not every tremor.
       steer += (tiltSteer(tiltNow.beta, tiltNow.gamma, screenAngle()) - steer) * (1 - Math.exp(-dt * 14));
     } else if (keys === 0 && touched?.pads) {
@@ -820,7 +827,14 @@ export function startRally(host: RallyHost): Rally {
     if (countdown(waited).held) return { throttle: 0, brake: 0, steer };
     const brake = down('ArrowDown', 'KeyS') || (touched?.brake ?? false);
     const handbrake = down('Space') || (touched?.handbrake ?? false);
-    return { throttle: throttleHeld() ? 1 : 0, brake: brake ? 1 : 0, handbrake: handbrake ? 1 : 0, steer };
+    // A trigger is as far as it is pressed; a key or a pad is all the way.
+    const keyThrottle = down('ArrowUp', 'KeyW') || (touched?.throttle ?? false);
+    return {
+      throttle: keyThrottle ? 1 : (pad?.throttle ?? 0),
+      brake: brake ? 1 : (pad?.brake ?? 0),
+      handbrake: handbrake ? 1 : (pad?.handbrake ?? 0),
+      steer,
+    };
   };
   /** The gear as the instruments last showed it, and when the phone last buzzed, so it does not buzz on and on. */
   let gearNow: number | 'R' = 1;
