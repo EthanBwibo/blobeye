@@ -117,6 +117,17 @@ describe('the stage car', () => {
     expect(material('tail').emissiveIntensity).toBeGreaterThan(0);
   });
 
+  it('casts the sun’s shadow from its outline only, and takes it on everything solid', () => {
+    const car = createStageCar(model);
+    const casting: string[] = [];
+    car.group.traverse((part) => {
+      if (!(part instanceof THREE.Mesh) || part.material === undefined || part.name === '') return;
+      if (part.castShadow) casting.push(part.name);
+      expect(part.receiveShadow).toBe(!(part.material as THREE.Material).transparent);
+    });
+    expect(casting.sort()).toEqual(['black', 'matte', 'paint', 'wheel tyre']);
+  });
+
   it('is painted in the site’s blue under a clearcoat', () => {
     const car = createStageCar(model);
     car.applyTheme(token);
