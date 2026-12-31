@@ -798,11 +798,14 @@ export function startRally(host: RallyHost): Rally {
   const down = (...codes: string[]) => codes.some((c) => held.has(c));
   /** A gamepad's controls, read once a frame (`gamepad.ts`); null without one. */
   let pad: ReturnType<typeof firstPad> = null;
-  const throttleHeld = (): boolean => down('ArrowUp', 'KeyW') || (pads?.read().throttle ?? false) || (pad?.throttle ?? 0) > 0;
+  /** The scripted driver's last press of the throttle, so the engine sounds as it drives. */
+  let driverThrottle = 0;
+  const throttleHeld = (): boolean => driverThrottle > 0 || down('ArrowUp', 'KeyW') || (pads?.read().throttle ?? false) || (pad?.throttle ?? 0) > 0;
   const readInput = (dt: number): DriveInput => {
     if (host.driver) {
       const input = countdown(waited).held ? { throttle: 0, brake: 0, steer: 0 } : host.driver(stage, trial);
       steer = input.steer;
+      driverThrottle = input.throttle;
       return input;
     }
     const keys = (down('ArrowRight', 'KeyD') ? 1 : 0) - (down('ArrowLeft', 'KeyA') ? 1 : 0);
