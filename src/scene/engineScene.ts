@@ -241,7 +241,9 @@ export function createEngineScene(
     return m;
   });
 
-  const glow = weak ? null : createGlow(renderer, [...flashes, ...pulses]);
+  // The glow is drawn into half-float pictures, which a few graphics chips cannot draw into: there it is left off.
+  const halfFloat = renderer.extensions.has('EXT_color_buffer_half_float') || renderer.extensions.has('EXT_color_buffer_float');
+  const glow = weak || !halfFloat ? null : createGlow(renderer, [...flashes, ...pulses]);
 
   function setHeaders(mode: HeaderMode): void {
     pipes.unequal.visible = mode === 'unequal';
