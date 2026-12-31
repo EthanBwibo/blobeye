@@ -59,11 +59,11 @@ export const SKIES: Record<Light, Sky> = {
   // Low in the west: the stage as it was first drawn, warmer in the light, teal in the shade.
   dusk: {
     sun: [0.6, 0.17, -0.75], fog: { near: 70, far: 560 }, dark: false, sunlight: 3.4, skylight: 0.85, sunGlow: 5,
-    grade: { lift: [0.0, 0.02, 0.035], gamma: [1.02, 1, 0.98], gain: [1.06, 1, 0.92], saturation: 1.1, vignette: 0.25, bloom: 0.6 },
+    grade: { lift: [0.0, 0.015, 0.03], gamma: [1.02, 1, 0.98], gain: [1.03, 1, 0.95], saturation: 1.04, vignette: 0.25, bloom: 0.6 },
   },
   // A moon over the hills, and the dark coming in close: blue, and the lamps glow.
   night: {
-    sun: [0.35, 0.45, 0.7], fog: { near: 55, far: 430 }, dark: true, sunlight: 0.9, skylight: 0.75, sunGlow: 1.5,
+    sun: [0.35, 0.45, 0.7], fog: { near: 55, far: 430 }, dark: true, sunlight: 0.9, skylight: 0.6, sunGlow: 1.5,
     grade: { lift: [0.004, 0.008, 0.02], gamma: [0.98, 1, 1.04], gain: [0.96, 1, 1.08], saturation: 0.85, vignette: 0.32, bloom: 1 },
   },
 };

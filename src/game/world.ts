@@ -249,18 +249,20 @@ interface Surface {
   roughness: number;
 }
 const SURFACES = {
-  gravel: { fine: 6.5, coarse: 0.8, bump: 0.4, grain: 0.24, shine: 0.15, roughness: 0.93 },
-  grass: { fine: 2.6, coarse: 0.3, bump: 0.55, grain: 0.32, shine: 0.05, roughness: 1 },
-  sand: { fine: 2.2, coarse: 0.45, bump: 0.22, grain: 0.12, shine: 0.05, roughness: 0.96 },
-  mud: { fine: 1.4, coarse: 0.35, bump: 0.3, grain: 0.22, shine: 0.6, roughness: 0.5 },
+  gravel: { fine: 6.5, coarse: 0.8, bump: 0.2, grain: 0.2, shine: 0.1, roughness: 0.93 },
+  grass: { fine: 2.6, coarse: 0.3, bump: 0.3, grain: 0.28, shine: 0.05, roughness: 1 },
+  sand: { fine: 2.2, coarse: 0.45, bump: 0.15, grain: 0.12, shine: 0.05, roughness: 0.96 },
+  mud: { fine: 1.4, coarse: 0.35, bump: 0.2, grain: 0.2, shine: 0.6, roughness: 0.5 },
   water: { fine: 0.9, coarse: 0.22, bump: 0.12, grain: 0.04, shine: 0.5, roughness: 0.12 },
   wood: { fine: 0.6, coarse: 3.5, bump: 0.15, grain: 0.18, shine: 0.1, roughness: 0.85 },
   paint: { fine: 4, coarse: 0.8, bump: 0.15, grain: 0.08, shine: 0.1, roughness: 0.8 },
 } satisfies Record<string, Surface>;
 
 const SURFACE_GLSL = (s: Surface) => `
+  // The fine grain fades out where a pixel covers more than about a third of a bump, so it never shimmers.
+  float surfaceFine;
   float surfaceHeight(vec2 p) {
-    return revealNoise(p * ${s.fine.toFixed(3)}) * 0.55 + revealNoise(p * ${s.coarse.toFixed(3)} + 17.0) * 0.45;
+    return revealNoise(p * ${s.fine.toFixed(3)}) * 0.55 * surfaceFine + revealNoise(p * ${s.coarse.toFixed(3)} + 17.0) * 0.45;
   }
   float surfaceNear() {
     return 1.0 - smoothstep(18.0, 70.0, distance(vLampWorld, cameraPosition));
@@ -268,6 +270,7 @@ const SURFACE_GLSL = (s: Surface) => `
 `;
 const SURFACE_COLOUR = (s: Surface) => `
   #include <color_fragment>
+  surfaceFine = 1.0 - smoothstep(0.15, 0.45, length(fwidth(vLampWorld.xz)) * ${s.fine.toFixed(3)});
   float surfaceAt = surfaceHeight(vLampWorld.xz);
   diffuseColor.rgb *= 1.0 + (surfaceAt - 0.5) * ${(s.grain * 2).toFixed(3)} * (0.4 + 0.6 * surfaceNear());
 `;
@@ -325,6 +328,11 @@ function litByLamps<M extends THREE.Material>(material: M, gain: number | 'refle
   material.customProgramCacheKey = () => key;
   return material;
 }
+
+/** How bright a colour looks, in linear light. */
+const brightness = (colour: THREE.Color): number => colour.r * 0.2126 + colour.g * 0.7152 + colour.b * 0.0722;
+/** How much of the sky's colour is taken out of the light it throws on the stage (see `relight`). */
+const SKY_GREY = 0.8;
 
 /** Which way the sun is, as it hangs in the sky and as it lights the stage. */
 const SUN = new THREE.Vector3(...SKIES.dusk.sun).normalize();
@@ -1206,7 +1214,8 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   const skyBox = new THREE.Scene();
   const skyGround = new THREE.MeshBasicMaterial();
   skyBox.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), mat.sky), new THREE.Mesh(new THREE.CircleGeometry(95, 24).rotateX(-Math.PI / 2).translate(0, -1.2, 0), skyGround));
-  let environment: THREE.WebGLRenderTarget | null = null;
+  /** The sky as the car sees it, and as the stage is lit by it. */
+  let environments: THREE.WebGLRenderTarget[] = [];
   /** The light of the time of day: dusk until `setLight` says otherwise. */
   let sky = SKIES.dusk;
 
@@ -1295,16 +1304,22 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   function relight(): void {
     const show = reveal.farShow.value;
     reveal.farShow.value = 1;
-    const next = pmrem.fromScene(skyBox, 0.02, 0.1, 400);
+    const tones = mat.sky.uniforms;
+    const real = { top: tones.top!.value as THREE.Color, haze: tones.haze!.value as THREE.Color, sun: tones.sun!.value as THREE.Color, ground: skyGround.color };
+    const forCar = pmrem.fromScene(skyBox, 0.02, 0.1, 400);
+    // The stage is lit by the same sky with most of its colour taken out, so each thing's own colour shows
+    // through it rather than the sky's: an orange dusk would otherwise turn the road orange twice over.
+    const grey = (colour: THREE.Color): THREE.Color => colour.clone().lerp(new THREE.Color().setScalar(brightness(colour)), SKY_GREY);
+    [tones.top!.value, tones.haze!.value, tones.sun!.value, skyGround.color] = [grey(real.top), grey(real.haze), grey(real.sun), grey(real.ground)];
+    const forStage = pmrem.fromScene(skyBox, 0.02, 0.1, 400);
+    [tones.top!.value, tones.haze!.value, tones.sun!.value, skyGround.color] = [real.top, real.haze, real.sun, real.ground];
     reveal.farShow.value = show;
-    environment?.dispose();
-    environment = next;
-    scene.environment = next.texture;
-    const [top, low] = [mat.sky.uniforms.top!.value as THREE.Color, mat.sky.uniforms.haze!.value as THREE.Color];
-    const above = top.clone().multiplyScalar(0.65).add(low.clone().multiplyScalar(0.35));
-    const bright = Math.max(0.002, above.r * 0.2126 + above.g * 0.7152 + above.b * 0.0722);
+    for (const old of environments) old.dispose();
+    environments = [forCar, forStage];
+    scene.environment = forCar.texture;
+    const bright = Math.max(0.002, brightness(real.top.clone().multiplyScalar(0.65).add(real.haze.clone().multiplyScalar(0.35))));
     for (const m of litMaterials) {
-      m.envMap = next.texture;
+      m.envMap = forStage.texture;
       m.envMapIntensity = sky.skylight / bright;
     }
   }
@@ -1503,7 +1518,7 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
       geometry?.dispose();
       for (const m of material === undefined ? [] : Array.isArray(material) ? material : [material]) m.dispose();
     });
-    environment?.dispose();
+    for (const old of environments) old.dispose();
     pmrem.dispose();
     skyBox.traverse((object) => (object as THREE.Mesh).geometry?.dispose());
     skyGround.dispose();
