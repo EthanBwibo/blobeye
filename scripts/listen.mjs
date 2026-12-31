@@ -13,7 +13,8 @@
  * For each page: on `/` it presses the intro's "with sound", `?bench` turns the sound on by itself. It then
  * takes the loudness (RMS) of what reaches the speakers every half second for `--seconds`, and counts the
  * recordings the page started playing. It fails if a page played none, or stayed mostly silent. Each page
- * is also hidden and shown again: the sound must stop while it is hidden and come back after.
+ * is also hidden and shown again, then muted and unmuted with the engine button: each time the audio thread
+ * must sleep, and wake after.
  */
 import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -140,10 +141,17 @@ try {
     await chrome.evaluate(`Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange'))`);
     await sleep(600);
     const shown = await chrome.evaluate(LOUDNESS);
+    await chrome.evaluate(`document.getElementById('sound').click()`);
+    await sleep(800);
+    const muted = await chrome.evaluate(LOUDNESS);
+    await chrome.evaluate(`document.getElementById('sound').click()`);
+    await sleep(800);
+    const unmuted = await chrome.evaluate(LOUDNESS);
     const last = levels[levels.length - 1];
     console.log(`${path}: context ${last.state}, ${last.started} recordings started, loudness every 0.5 s:`);
     console.log(`  out ${levels.map((l) => l.out.toFixed(3)).join(' ')}`);
     console.log(`  hidden: context ${hidden.state}; shown again: context ${shown.state}, loudness ${shown.out.toFixed(3)}`);
+    console.log(`  muted: context ${muted.state}; unmuted: context ${unmuted.state}, loudness ${unmuted.out.toFixed(3)}`);
     for (const e of errors) console.log(`  console: ${e}`);
     const loud = levels.filter((l) => l.out > 0.001).length;
     if (!last.started || loud < levels.length / 2) {
@@ -152,6 +160,10 @@ try {
     }
     if (hidden.state !== 'suspended' || shown.state !== 'running') {
       console.log('  FAIL: the sound did not sleep while hidden, or did not come back');
+      failed = true;
+    }
+    if (muted.state !== 'suspended' || unmuted.state !== 'running' || unmuted.out < 0.001) {
+      console.log('  FAIL: the sound did not sleep while muted, or did not come back');
       failed = true;
     }
     if (recording) {
@@ -171,5 +183,5 @@ try {
   chrome.close();
   site.stop();
 }
-if (failed) fail('The page made no sound, or kept making it hidden');
-console.log('Sound plays, and sleeps with the tab.');
+if (failed) fail('The page made no sound, or kept making it hidden or muted');
+console.log('Sound plays, and sleeps with the tab and when muted.');
