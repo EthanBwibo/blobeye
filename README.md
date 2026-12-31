@@ -82,3 +82,7 @@ Code is MIT licensed. See [LICENSE](LICENSE). Subaru, Impreza, WRX and STI are t
 ### Credits and other licences
 
 - The favicon, touch icon (`public/apple-touch-icon.png`, drawn from `favicon.svg`), share image and screenshots are this project's own, under the same MIT licence.
+- Studio lighting: [Studio Small 08](https://polyhaven.com/a/studio_small_08) by Sergej Majboroda, from Poly Haven, CC0 (`public/hdri/`).
+- Type: Barlow, Barlow Condensed and IBM Plex Mono, under the SIL Open Font License 1.1, served from the site through the `@fontsource` packages.
+- The car, engine, stages and sounds are drawn and synthesised in code: no third-party models or recordings.
+- No official logos or brand artwork. The number plates carry made-up words.
