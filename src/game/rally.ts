@@ -35,12 +35,12 @@ import { createVoice } from './voice';
 import { QUALITY, QUALITY_NAMES, levelFor, newScaling, nextQuality, readQuality, stepScaling, type QualityChoice, type QualityLevel, type Scaling } from './quality';
 import { UNIT, createWorld, type Puff, type World, type WorldStats } from './world';
 import { HIT } from './hazards';
-import { roadSoundOf } from './roadSound';
+import { roadSoundOf, type Ear } from './roadSound';
 import { bearingInModel, blendOrbit, farShown, introCar, introDone, orbitOf, revealReach, swung, viewOf, type Orbit } from './intro';
 import type { Handoff } from '../scene/handoff';
 
 export interface RallyHost {
-  /** The engine the exhaust synth listens to. The game sets its revs from the road speed. */
+  /** The engine the sound listens to. The game sets its revs from the road speed, and where the tyres are. */
   engine: EngineState;
   /**
    * The drawing's own car, handed over as it drives off the sheet, with where the drawing's camera stood. The
@@ -932,7 +932,8 @@ export function startRally(host: RallyHost): Rally {
    */
   const ghostNow = () => (ghostMode !== 'off' && racing && !intro && trial.phase !== 'finished' && trial.time <= racing.time + GHOST_LINGER ? ghostAt(racing, trial.time) : null);
 
-  const draw = (): void => {
+  /** Draws the stage, and says where the camera stood: the sound is heard from there. */
+  const draw = (): Ear => {
     const { forward } = carSpeeds(trial.car);
     const pitch = (calm ? 0 : dive) - tilt;
     const mode = cameraMode;
@@ -978,6 +979,7 @@ export function startRally(host: RallyHost): Rally {
       dust,
       ghost: ghostNow(),
     });
+    return { eye, target };
   };
 
   /** An animal knocked aside: a cloud, a jolt, a buzz (in `feel`), the co-driver, and the penalty in the middle of the screen. */
@@ -1258,18 +1260,18 @@ export function startRally(host: RallyHost): Rally {
     // The engine goes quieter while the co-driver talks.
     const talking = voice.speaking;
     if (talking !== ducked) host.duckEngine?.((ducked = talking));
-    // The exhaust synth follows these.
+    // The engine's sound follows these.
     revs += (engineRpm(carSpeeds(trial.car).forward) - revs) * (1 - Math.exp(-dt * 12));
     host.engine.rpm = revs;
     host.engine.throttle = trial.phase === 'running' && throttleHeld();
-    host.engine.road = roadSoundOf(stage, trial);
     // Fewer pixels while frames come late, and back up once they stop. Not while measuring.
     if (!host.fixedScale) {
       const next = stepScaling(scaling, ms);
       if (next.scale !== scaling.scale) world.setScale(next.scale);
       scaling = next;
     }
-    draw();
+    // The tyres are heard from where the camera now stands.
+    host.engine.road = roadSoundOf(stage, trial, draw());
     showReadouts();
     host.onFrame?.(ms, world.stats(), trial);
     requestAnimationFrame(frame);

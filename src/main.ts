@@ -9,7 +9,7 @@ import '@fontsource/barlow/latin-600.css';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import '@fontsource/ibm-plex-mono/latin-500.css';
 import './styles.css';
-import { ExhaustSynth } from './audio/exhaust';
+import { CarSound } from './audio/sound';
 import { createEngineState, stepEngine } from './engine/model';
 import { DRIVETRAIN } from './car/drivetrain';
 import { parsePerfFlags } from './game/perf';
@@ -31,7 +31,9 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const perf = parsePerfFlags(location.search);
 const perfOverlay = perf.overlay ? createPerfOverlay() : undefined;
 const state = createEngineState();
-const synth = new ExhaustSynth(state);
+const sound = new CarSound(state);
+// The recordings are fetched on the first touch of the page, so they are not in the way of its loading.
+for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, () => sound.preload(), { once: true, passive: true });
 
 const canvas = document.getElementById('gl') as HTMLCanvasElement;
 const cylinderLabels = [1, 2, 3, 4].map((n) => document.getElementById(`t${n}`)!);
@@ -74,7 +76,7 @@ try {
 bindFrontSwitch();
 bindControls(state, {
   onHeaders: (mode) => scene?.setHeaders(mode),
-  onEngineToggle: (running) => ExhaustSynth.supported && synth.setRunning(running),
+  onEngineToggle: (running) => CarSound.supported && sound.setRunning(running),
 });
 
 if (scene) {
@@ -108,7 +110,7 @@ const rally = initRallyGate({
     playing = true;
     scroll.lock();
   },
-  duckEngine: (on) => synth.duck(on),
+  duckEngine: (on) => sound.duck(on),
   lendCar: () => scene?.lendCar() ?? null,
   onFrame: perfOverlay?.frame,
   quality: perf.quality ?? undefined,
@@ -149,7 +151,7 @@ let previous = performance.now();
 function frame(now: number): void {
   const dt = Math.min(0.05, (now - previous) / 1000);
   previous = now;
-  synth.update();
+  sound.update();
   if (!playing) {
     const sheet = currentSheet();
     stepEngine(state, dt, reducedMotion);
