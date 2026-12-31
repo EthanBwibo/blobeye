@@ -37,8 +37,8 @@ export interface EngineScene {
   /** True once the car has turned away on the Safari sheet and begun to pull off. Never true with reduced motion. */
   readonly carLeaving: boolean;
   /**
-   * Take the car out of the drawing and hand it to the Safari stage, with where the camera stood, so the stage
-   * can pick up the same shot. Null if it is already handed over.
+   * Take the car out of the drawing and hand the Safari stage the shot, with where the camera stood, so the
+   * stage's own car can pick it up in the same place. Null if it is already handed over.
    */
   lendCar(): Handoff | null;
   /** Bring the car back and keep it parked until the visitor scrolls back above the Safari sheet. */
@@ -326,7 +326,7 @@ export function createEngineScene(
   let carGone = false;
   let carLeaving = false;
   let parked = false;
-  /** How fast the car is pulling away and how far it has gone, in the drawing's units; and whether the stage has it. */
+  /** How fast the car is pulling away and how far it has gone, in the drawing's units; and whether the stage has taken over from it. */
   let pace = 0;
   let travelled = 0;
   let lent = false;
@@ -464,12 +464,10 @@ export function createEngineScene(
     const target = cam.target.clone().applyMatrix4(into);
     const view = camera.view;
     const shift: [number, number] = view?.enabled ? [view.offsetX / view.fullWidth, view.offsetY / view.fullHeight] : [0, 0];
-    const kept = { position: car.group.position.clone(), rotation: car.group.rotation.clone(), scale: car.group.scale.clone() };
     world.remove(car.group);
     // Draw the sheet once without it: the stage's own drawing goes over this one, and it is see-through at first.
     renderer.render(scene, camera);
     return {
-      car,
       eye: [eye.x, eye.y, eye.z],
       target: [target.x, target.y, target.z],
       fov: camera.fov,
@@ -479,13 +477,7 @@ export function createEngineScene(
       giveBack() {
         if (!lent) return;
         lent = false;
-        car.group.position.copy(kept.position);
-        car.group.rotation.copy(kept.rotation);
-        car.group.scale.copy(kept.scale);
-        car.setSteer(0);
-        car.setAir(0);
         world.add(car.group);
-        applyTheme();
       },
     };
   }

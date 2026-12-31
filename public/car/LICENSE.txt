@@ -1,0 +1,14 @@
+sti.glb: the car on the Safari stage
+
+This work is based on "Subaru Impreza WRX STi 2004 Custom"
+(https://sketchfab.com/3d-models/subaru-impreza-wrx-sti-2004-custom-08296bc950364621b6174a3078bb19e0)
+by Mac CGI (https://sketchfab.com/MACCGI), licensed under CC-BY-4.0
+(http://creativecommons.org/licenses/by/4.0/).
+
+Changed from the original by scripts/car-model.mjs in this repository: moved and scaled to the
+game's car, its parts joined by material into fewer looks, one wheel kept and drawn four times,
+the texture coordinates and the one texture removed, and compressed with meshopt. In the game the
+paint is blue, the wheels gold and the tail lamps red, in the site's own colours.
+
+The licence covers the model only. Subaru, Impreza, WRX and STI are trademarks of Subaru
+Corporation; this is an unofficial fan project, not affiliated with or endorsed by Subaru.

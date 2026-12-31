@@ -12,7 +12,7 @@ import { autopilot } from './autopilot';
 import { benchLine, logFrame, newFrameLog, summarize, type PerfFlags } from './perf';
 import type { QualityLevel } from './quality';
 import type { PerfOverlay } from '../ui/perfOverlay';
-import { chosenLevel, startRally } from './rally';
+import { chosenLevel, readyToDrive, startRally } from './rally';
 import { stageById } from './stages';
 
 /** Room for every frame of a two-minute run at 2000 frames a second. */
@@ -30,13 +30,15 @@ function graphicsCard(): string {
 
 const round = (n: number, places = 2): number => Number(n.toFixed(places));
 
-export function runBench(bench: NonNullable<PerfFlags['bench']>, engine: EngineState, overlay?: PerfOverlay, quality?: QualityLevel): void {
+export async function runBench(bench: NonNullable<PerfFlags['bench']>, engine: EngineState, overlay?: PerfOverlay, quality?: QualityLevel): Promise<void> {
   const stage = stageById(bench.stage).id;
   const log = newFrameLog(MOST_FRAMES);
   const cost = { calls: 0, triangles: 0, mostCalls: 0, mostTriangles: 0 };
   // The slowest frame, and when it came on the stage's clock: a stall at the same moment in every run has a cause there.
   const slowest = { ms: 0, at: 0 };
   let done = false;
+  // The car's model first, so the run is timed with the car the stage draws.
+  await readyToDrive();
   startRally({
     engine,
     stageId: stage,

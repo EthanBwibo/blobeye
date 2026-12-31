@@ -11,7 +11,8 @@
  */
 import * as THREE from 'three';
 import { WHEELS } from '../car/model';
-import { createCar, type Car } from '../scene/carScene';
+import { createCar } from '../scene/carScene';
+import { createGhost, createStageCar, type CarModel, type Ghost, type StageCar } from './carModel';
 import type { CameraMode, Place } from './chase';
 import type { CarState } from './handling';
 import { VERGE, branchParts, groundAt, roomAt, type Species } from './hazards';
@@ -68,6 +69,8 @@ export interface View {
   animals: readonly { kind: 'zebra' | Species; x: number; y: number; heading: number; roll?: number; lift?: number }[];
   /** How strongly the headlights light the way: 0 is off, 1 is full beam at night. */
   lamps: number;
+  /** How hard the brake is pressed, from 0 to 1: the brake lamps light with it. */
+  braking: number;
   eye: Place;
   target: Place;
   /** The lens, in degrees. */
@@ -86,6 +89,8 @@ export interface WorldOptions {
   bush?: BushMix;
   /** How finely it is drawn (see `QUALITY`). Standard if left out. */
   quality?: QualityLevel;
+  /** The car's model (`loadCarModel`). Without it the stage draws the drawing's car. */
+  car?: CarModel | null;
 }
 
 export interface World {
@@ -102,10 +107,6 @@ export interface World {
    * only `far` of the way in (0 to 1). Infinity for the whole stage.
    */
   setReveal(reach: number, at?: { x: number; y: number }, far?: number): void;
-  /** Drive the drawing's own car instead of this world's, cockpit and all, until `releaseCar`. */
-  adoptCar(lent: Car): void;
-  /** Hand the adopted car back, taking it out of this world, and drive this world's own again. */
-  releaseCar(): void;
   /** The most puffs of dust this world will draw. */
   mostDust: number;
   /** Draw at this share of the level's full size, from 1 down: the automatic resolution (`stepScaling` in `quality.ts`). */
@@ -707,13 +708,31 @@ function coneMaterial(): THREE.ShaderMaterial {
   });
 }
 
-/** Where the lamps are on the car, in metres from its middle: ahead, to the right, up, and which way each shines (1 forward, -1 back). */
+/**
+ * Where the lamps' faces are on the car, in metres from its middle: ahead, to the right, up, and which way each
+ * shines (1 forward, -1 back). As `scripts/car-model.mjs` measures them on the model.
+ */
 const LAMPS = [
-  [2.28, 0.6, 0.66, 1],
-  [2.28, -0.6, 0.66, 1],
-  [-2.3, 0.62, 0.86, -1],
-  [-2.3, -0.62, 0.86, -1],
+  [2.18, 0.62, 0.68, 1],
+  [2.18, -0.62, 0.68, 1],
+  [-2.15, 0.62, 0.83, -1],
+  [-2.15, -0.62, 0.83, -1],
 ] as const;
+
+/** The drawing's own car, for when the model could not be had: in the same frame and units, its wheels its own size. */
+function drawnCar(): StageCar {
+  const car = createCar();
+  return { group: car.group, setRolled: (distance) => car.setRoll(distance / WHEELS.radius), setSteer: car.setSteer, setAir: car.setAir, setLamps: () => undefined, applyTheme: car.applyTheme };
+}
+
+/** The drawing's own car again, see-through, for the ghost when the model could not be had. */
+function drawnGhost(opacity: number): Ghost {
+  const ghost = createCar();
+  ghost.setOpacity(opacity);
+  // Drawn after the car, so the car shows through it and not the other way round.
+  ghost.group.traverse((part) => void (part.renderOrder = 8));
+  return { group: ghost.group, applyTheme: ghost.applyTheme };
+}
 
 export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   const quality = options.quality ?? 'standard';
@@ -1148,17 +1167,16 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     split.add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.7, reach * 2).translate(0, 4.25, 0), mat.gold));
   }
 
-  // --- The car: the same model as the drawing, at road size
-  const own = createCar();
-  /** The car being driven: this world's own, or the drawing's, handed over on the way in (`adoptCar`). */
-  let car: Car = own;
-  own.group.scale.setScalar(UNIT);
+  // --- The car: the model of the STI (`carModel.ts`) at road size, or the drawing's if it could not be had
+  const model = options.car ?? null;
+  const car = model ? createStageCar(model) : drawnCar();
+  car.group.scale.setScalar(UNIT);
   // Turn to the heading first, then dip the nose, then lean.
-  own.group.rotation.order = 'YXZ';
-  scene.add(own.group);
+  car.group.rotation.order = 'YXZ';
+  scene.add(car.group);
   // The cockpit, for the camera in the driver's seat: in the car's own units and frame (+z to the front, -x to
   // its right, where the driver sits), with the body hidden around it. Flat and low-poly, like the stage.
-  let body = car.group.children.filter((part) => part.visible);
+  const body = car.group.children.filter((part) => part.visible);
   const cockpit = new THREE.Group();
   cockpit.visible = false;
   const inside = {
@@ -1232,13 +1250,10 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   let inCockpit = false;
 
   // The ghost: the same car again, see-through. It cannot be hit.
-  const ghost = createCar();
+  const ghost = model ? createGhost(model, GHOST_OPACITY) : drawnGhost(GHOST_OPACITY);
   ghost.group.scale.setScalar(UNIT);
   ghost.group.rotation.order = 'YXZ';
   ghost.group.visible = false;
-  ghost.setOpacity(GHOST_OPACITY);
-  // Drawn after the car, so the car shows through it and not the other way round.
-  ghost.group.traverse((part) => void (part.renderOrder = 8));
   scene.add(ghost.group);
 
   // --- Dust
@@ -1482,8 +1497,9 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     car.group.position.set(at.x, view.lift, at.y);
     car.group.rotation.set(view.dive, Math.PI / 2 - at.heading, view.lean);
     car.setSteer(view.steer * FULL_LOCK);
-    car.setRoll(view.rolled / (WHEELS.radius * UNIT));
+    car.setRolled(view.rolled / UNIT);
     car.setAir(view.air / UNIT);
+    car.setLamps(view.lamps, view.braking);
     const mode = view.camera ?? 'close';
     if ((mode === 'cockpit') !== inCockpit) {
       inCockpit = mode === 'cockpit';
@@ -1639,40 +1655,7 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     renderer.setClearColor(haze, revealing ? 0 : 1);
   };
 
-  /** Move the cockpit and the camera's view of the body over to another car. */
-  const fitOut = (next: Car): void => {
-    if (inCockpit) for (const part of body) part.visible = true;
-    inCockpit = false;
-    cockpit.visible = false;
-    car.group.remove(cockpit);
-    car = next;
-    body = car.group.children.filter((part) => part.visible);
-    car.group.add(cockpit);
-  };
-  const adoptCar = (lent: Car): void => {
-    if (car === lent) return;
-    if (car !== own) releaseCar();
-    scene.remove(own.group);
-    fitOut(lent);
-    lent.group.scale.setScalar(UNIT);
-    lent.group.rotation.order = 'YXZ';
-    scene.add(lent.group);
-    applyTheme();
-    renderer.compile(scene, camera);
-  };
-  function releaseCar(): void {
-    if (car === own) return;
-    const lent = car;
-    car.setSteer(0);
-    car.setAir(0);
-    scene.remove(lent.group);
-    fitOut(own);
-    scene.add(own.group);
-  }
-
   const dispose = (): void => {
-    // A car handed over from the drawing is not this world's to throw away.
-    releaseCar();
     scene.traverse((object) => {
       const { geometry, material } = object as THREE.Mesh;
       geometry?.dispose();
@@ -1730,5 +1713,5 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     return [...rows.values()].sort((a, b) => b.calls - a.calls || b.shown - a.shown);
   };
 
-  return { canvas, resize, applyTheme, setLight, draw, setReveal, adoptCar, releaseCar, mostDust, setScale, stats, census, dispose };
+  return { canvas, resize, applyTheme, setLight, draw, setReveal, mostDust, setScale, stats, census, dispose };
 }

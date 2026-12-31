@@ -182,8 +182,9 @@ function glassMaterial(): THREE.ShaderMaterial {
 /**
  * The shadow under the car: a wide soft edge, deeper under the middle of the body, and darkest where each
  * tyre touches. `spread` is 0 with the car on the ground; as it leaves the ground the shadow widens and thins.
+ * The stage's car has its tyres in the same places, and lies on it too (`src/game/carModel.ts`).
  */
-function shadowMaterial(): THREE.ShaderMaterial {
+export function shadowMaterial(): THREE.ShaderMaterial {
   const tyres = [WHEELS.frontZ, WHEELS.rearZ].flatMap((z) => SIDES.map((s) => `vec2(${(s * WHEELS.track).toFixed(2)}, ${z.toFixed(2)})`));
   return new THREE.ShaderMaterial({
     uniforms: { color: { value: new THREE.Color() }, opacity: { value: 1 }, spread: { value: 0 } },

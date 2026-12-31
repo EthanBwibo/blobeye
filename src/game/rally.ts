@@ -38,13 +38,14 @@ import { HIT } from './hazards';
 import { roadSoundOf } from './roadSound';
 import { bearingInModel, blendOrbit, farShown, introCar, introDone, orbitOf, revealReach, swung, viewOf, type Orbit } from './intro';
 import type { Handoff } from '../scene/handoff';
+import { carModel, loadCarModel } from './carModel';
 
 export interface RallyHost {
   /** The engine the exhaust synth listens to. The game sets its revs from the road speed. */
   engine: EngineState;
   /**
-   * The drawing's own car, handed over as it drives off the sheet, with where the drawing's camera stood. The
-   * stage drives this car, not one of its own, and opens on the drawing's shot (see `intro.ts`). Given back on leaving.
+   * The drawing's shot as its car drives off the sheet: where its camera stood and how fast the car was going.
+   * The stage's own car takes the drawing's place in that shot, and the stage opens on it (see `intro.ts`).
    */
   handoff?: Handoff | null;
   /** Turn the engine sound on or off, the same as the dock's button. */
@@ -160,26 +161,39 @@ function build(def: StageDef, level: QualityLevel): Built {
   built?.world.dispose();
   built = null;
   const stage = buildStageOf(def);
-  built = { def, level, stage, world: createWorld(stage, { bush: def.bush, quality: level }), notes: paceNotes(stage) };
+  built = { def, level, stage, world: createWorld(stage, { bush: def.bush, quality: level, car: carModel() }), notes: paceNotes(stage) };
   return built;
 }
 
+/** The longest the car's model is waited for before the stage is built with the drawing's car instead, in ms. */
+const CAR_PATIENCE = 8000;
+
+/**
+ * Wait for the car's model (`carModel.ts`), so the stage is built with it: until it has come, it could not be
+ * had, or `CAR_PATIENCE` has gone by. Never fails. Call it before `startRally`.
+ */
+export const readyToDrive = (): Promise<void> =>
+  Promise.race([loadCarModel(), new Promise((done) => setTimeout(done, CAR_PATIENCE))]).then(() => undefined);
+
 /**
  * Build the stage ahead of time, when the page is idle, so the cut from the drawing into the game is
- * instant. Safe to call more than once. If it cannot be built, `startRally` will say so.
+ * instant: once the car's model has come. Safe to call more than once. If it cannot be built, `startRally` will say so.
  */
 export function warmRally(quality?: QualityLevel): void {
   moveRenamedStages();
   if (built || failed) return;
   const run = (): void => {
+    if (built || failed) return;
     try {
       build(stageById(read(KEYS.stage)), quality ?? chosenLevel());
     } catch {
       failed = true;
     }
   };
-  if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 600 });
-  else setTimeout(run, 0);
+  void readyToDrive().then(() => {
+    if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 600 });
+    else setTimeout(run, 0);
+  });
 }
 
 interface Dust extends Puff {
@@ -378,6 +392,8 @@ export function startRally(host: RallyHost): Rally {
   /** Seconds since the car lined up. */
   let waited = 0;
   let steer = 0;
+  /** How hard the brake was pressed in the last step, for the brake lamps. */
+  let braking = 0;
   let rolled = 0;
   let dive = 0;
   let lean = 0;
@@ -520,8 +536,6 @@ export function startRally(host: RallyHost): Rally {
     world.canvas.remove();
     current = next;
     ({ stage, world, notes } = current);
-    // The drawing's car goes with the player to the new stage.
-    if (host.handoff) world.adoptCar(host.handoff.car);
     root.prepend(world.canvas);
     warmCalls();
     world.setScale(scaling.scale);
@@ -970,6 +984,7 @@ export function startRally(host: RallyHost): Rally {
       // The animals keep the stage's own clock, which a penalty does not move on.
       animals: creaturesAt(stage, worldTime(trial), trial.woke, trial.knocked),
       lamps: lampStrength(light, lightsOn),
+      braking,
       eye,
       target,
       fov,
@@ -1216,7 +1231,9 @@ export function startRally(host: RallyHost): Rally {
       const was = trial.phase;
       const before = { forward: carSpeeds(trial.car).forward, heading: trial.car.heading };
       waited += STEP;
-      stepTrial(stage, trial, readInput(STEP), STEP);
+      const input = readInput(STEP);
+      braking = input.brake;
+      stepTrial(stage, trial, input, STEP);
       if (warm.length && trial.phase === 'running') {
         for (const panel of warm) panel.remove();
         warm = [];
@@ -1293,8 +1310,7 @@ export function startRally(host: RallyHost): Rally {
       document.exitFullscreen().catch(() => undefined);
     }
     root.remove();
-    // The car goes back to the drawing it came from.
-    world.releaseCar();
+    // The drawing's car comes back to its sheet.
     host.handoff?.giveBack();
     host.onExit();
   }
@@ -1305,8 +1321,6 @@ export function startRally(host: RallyHost): Rally {
   restart();
   const handoff = host.handoff;
   if (handoff) {
-    // The drawing's own car, from here on.
-    world.adoptCar(handoff.car);
     rolled = handoff.rolled * UNIT;
     if (!calm) {
       // One shot from the drawing: the stage opens on the drawing's camera, with the sheet showing through.
