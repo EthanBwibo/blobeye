@@ -4,10 +4,13 @@
   --paper:#E7EBE6;      /* drafting vellum, cool grey-green */
   --paper-2:#F3F5F1;    /* panel fill */
   --ink:#0C3A8A;        /* rally blue line work */
-  --ink-soft:#5A76AE;
+  --ink-soft:#476299;   /* small notes: 5:1 on the paper (WCAG AA) */
   --text:#10203F;
   --gold:#A87B1E;       /* wheel gold, the one accent */
   --fire:#DA4E14;       /* combustion and exhaust pulses */
+  /* The accents behind text in the page's controls: darker than the drawing's, so small paper-coloured type on them reads (AA, 4.5:1) */
+  --gold-ui:#856011;
+  --fire-ui:#B03B0D;
   --body-blue:#0B2E9E;  /* the car's paint: a deep, saturated WR blue */
   --body-dark:#0A1B3D;  /* glass, tyres, openings */
   --body-line:#061737;  /* edge lines on the paint, darker than --ink so they show on blue */
@@ -55,7 +58,7 @@
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
     --paper:#0A2760; --paper-2:#0E2F70; --ink:#D5E3FF; --ink-soft:#8FA9DB; --text:#EAF0FF;
-    --gold:#E6BC5C; --fire:#FF8B4A; --grid:rgba(213,227,255,.07); --grid-major:rgba(213,227,255,.13);
+    --gold:#E6BC5C; --fire:#FF8B4A; --gold-ui:#E6BC5C; --fire-ui:#FF8B4A; --grid:rgba(213,227,255,.07); --grid-major:rgba(213,227,255,.13);
     --body-blue:#1238B0; --body-dark:#050E22; --body-line:#D5E3FF; --wheel-gold:#E6BC5C;
     --body-light:#7FA8FF; --body-shade:#17409A; --tyre:#141C2E; --metal:#93A3C0;
     --tail-red:#D8342C; --tail-glow:#FF8A70; --ground-shade:#00040F;
@@ -69,7 +72,7 @@
 }
 :root[data-theme="dark"]{
   --paper:#0A2760; --paper-2:#0E2F70; --ink:#D5E3FF; --ink-soft:#8FA9DB; --text:#EAF0FF;
-  --gold:#E6BC5C; --fire:#FF8B4A; --grid:rgba(213,227,255,.07); --grid-major:rgba(213,227,255,.13);
+  --gold:#E6BC5C; --fire:#FF8B4A; --gold-ui:#E6BC5C; --fire-ui:#FF8B4A; --grid:rgba(213,227,255,.07); --grid-major:rgba(213,227,255,.13);
   --body-blue:#1238B0; --body-dark:#050E22; --body-line:#D5E3FF; --wheel-gold:#E6BC5C;
     --body-light:#7FA8FF; --body-shade:#17409A; --tyre:#141C2E; --metal:#93A3C0;
     --tail-red:#D8342C; --tail-glow:#FF8A70; --ground-shade:#00040F;
@@ -82,6 +85,8 @@
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
+/* Read by screen readers, not shown: what the drawing beside each sheet shows */
+.sr-only{position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0}
 html,body{margin:0}
 html.locked{overflow:hidden}
 body{
@@ -107,7 +112,7 @@ body{
   display:grid; place-items:center; background:var(--paper); font-weight:500; font-size:14px;
   transition:background .12s, color .12s, border-color .12s;
 }
-.tag.cyl.on{background:var(--fire); border-color:var(--fire); color:var(--paper)}
+.tag.cyl.on{background:var(--fire-ui); border-color:var(--fire-ui); color:var(--paper)}
 /* names on the X-ray sheet's drawing: placed by the scene, hidden until it has */
 .tag.part{visibility:hidden; padding:3px 7px; background:var(--paper); border:1.5px solid var(--gold);
   text-transform:uppercase; font-size:11px; letter-spacing:.12em}
@@ -158,7 +163,8 @@ p{margin:0; max-width:60ch}
   color:var(--ink); border-right:1.5px solid var(--ink); transition:background .1s,color .1s}
 .order div:last-child{border-right:0}
 .order div small{display:block; font-family:var(--f-mono); font-weight:400; font-size:10px; letter-spacing:.08em; color:var(--ink-soft); margin-top:4px}
-.order div.on{background:var(--fire); color:var(--paper)}
+.order div.on{background:var(--fire-ui); color:var(--paper)}
+.order div.on small{color:inherit}
 .order div.on small{color:var(--paper)}
 
 /* pulse arrival timeline */
@@ -199,9 +205,9 @@ button{font:inherit; color:inherit; cursor:pointer; -webkit-tap-highlight-color:
 .btn:focus-visible{outline:2px solid var(--gold); outline-offset:2px}
 .seg{display:flex}
 .seg .btn + .btn{border-left:0}
-#rev{background:var(--gold); border-color:var(--gold); color:var(--paper); font-weight:500; touch-action:none; user-select:none; -webkit-user-select:none}
-#rev:hover{background:var(--gold)}
-#rev.down{background:var(--fire); border-color:var(--fire)}
+#rev{background:var(--gold-ui); border-color:var(--gold-ui); color:var(--paper); font-weight:500; touch-action:none; user-select:none; -webkit-user-select:none}
+#rev:hover{background:var(--gold-ui)}
+#rev.down{background:var(--fire-ui); border-color:var(--fire-ui)}
 .tach{margin-left:auto; display:flex; align-items:center; gap:10px; min-width:0}
 .tach .bar{position:relative; width:clamp(70px,16vw,200px); height:12px; border:1.5px solid var(--ink)}
 .tach .bar i{position:absolute; left:0; top:0; bottom:0; width:0; background:var(--ink)}
