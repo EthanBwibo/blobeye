@@ -458,7 +458,7 @@ export function startRally(host: RallyHost): Rally {
   /** The times to beat on the end screen, each with what it means, and where they come from. */
   const showTargets = (): void => {
     const each = MEDALS.map((medal) => `<i data-medal="${medal}">${capital(medal)} ${formatTime(medalTimes.targets[medal])}<small>${medalNote(medal, medalTimes)}</small></i>`);
-    targetsEl.innerHTML = `${each.join('')}<i data-best></i><i class="pace">${paceLine(medalTimes, formatTime)}</i>`;
+    targetsEl.innerHTML = `${each.join('')}<i data-best></i><i class="pace-line">${paceLine(medalTimes, formatTime)}</i>`;
     medalEls = Array.from(targetsEl.querySelectorAll<HTMLElement>('[data-medal]'));
     bestEl = targetsEl.querySelector<HTMLElement>('[data-best]')!;
   };
