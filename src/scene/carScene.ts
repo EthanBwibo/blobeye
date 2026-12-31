@@ -385,16 +385,12 @@ function bowed(outline: readonly Pair[], xs: readonly number[], rise: (x: number
 }
 
 /**
- * The parts of `frame` that never move against each other, in as few draws as they can be: each part made
- * only of meshes and lines in solid, plain materials is joined to the others of its material, one draw for
- * each, and its lines to the other lines as segments. A part with a group in it, a see-through or pictured
- * material or a shader of its own is left as it is. The parts are kept in `apart`, hidden: see-through,
- * three sorts the car part by part, and joined, the fading car would show its own insides.
+ * The parts of `frame` that never move against each other, set apart so they can be joined: each part made only of
+ * meshes and lines in solid, plain materials goes into a hidden group, `apart`. A part with a group in it, a
+ * see-through or pictured material or a shader of its own is left as it is. See `join`.
  */
-function joinParts(frame: THREE.Object3D): { whole: THREE.Group; apart: THREE.Group } {
+function setApart(frame: THREE.Object3D): THREE.Group {
   frame.updateWorldMatrix(true, true);
-  const toFrame = frame.matrixWorld.clone().invert();
-  const placing = (object: THREE.Object3D) => new THREE.Matrix4().multiplyMatrices(toFrame, object.matrixWorld);
   const plain = (material: THREE.Material) => !(material instanceof THREE.ShaderMaterial) && !material.transparent && !(material as THREE.MeshBasicMaterial).map;
   const joinable = (part: THREE.Object3D): boolean => {
     let ok = true;
@@ -402,10 +398,31 @@ function joinParts(frame: THREE.Object3D): { whole: THREE.Group; apart: THREE.Gr
       const { material } = object as THREE.Mesh;
       const drawn = object instanceof THREE.Mesh || object instanceof THREE.Line;
       // A mirrored part would turn its faces inside out once its mirroring is in the shape.
-      if (!drawn || placing(object).determinant() < 0 || (Array.isArray(material) ? material : [material]).some((m) => !plain(m))) ok = false;
+      if (!drawn || object.matrixWorld.determinant() * frame.matrixWorld.determinant() < 0 || (Array.isArray(material) ? material : [material]).some((m) => !plain(m))) ok = false;
     });
     return ok;
   };
+  const apart = new THREE.Group();
+  apart.name = 'apart';
+  apart.visible = false;
+  apart.add(...frame.children.filter(joinable));
+  frame.add(apart);
+  return apart;
+}
+
+/**
+ * Join the parts in `aparts` into `whole`, in as few draws as they can be, in place of what it held: each part
+ * joined to the others of its material, one draw for each, and its lines to the other lines as segments. Placed in
+ * the frame `whole` belongs to. While the car is solid the whole is drawn; see-through, three sorts the car part by
+ * part, and joined, the fading car would show its own insides, so the parts are drawn instead.
+ */
+function join(whole: THREE.Group, aparts: readonly THREE.Group[]): void {
+  for (const child of whole.children) (child as THREE.Mesh).geometry.dispose();
+  whole.clear();
+  const frame = whole.parent!;
+  frame.updateWorldMatrix(true, true);
+  const toFrame = frame.matrixWorld.clone().invert();
+  const placing = (object: THREE.Object3D) => new THREE.Matrix4().multiplyMatrices(toFrame, object.matrixWorld);
   const pieces = new Map<THREE.Material, { lines: boolean; shapes: THREE.BufferGeometry[] }>();
   const keep = (material: THREE.Material, lines: boolean, shape: THREE.BufferGeometry): void => {
     const bucket = pieces.get(material) ?? pieces.set(material, { lines, shapes: [] }).get(material)!;
@@ -417,12 +434,10 @@ function joinParts(frame: THREE.Object3D): { whole: THREE.Group; apart: THREE.Gr
     for (const [name, values] of Object.entries(shape.attributes)) part.setAttribute(name, values);
     return part.setIndex(Array.from(shape.index!.array.slice(start, start + count)));
   };
-  const apart = new THREE.Group();
-  apart.name = 'apart';
-  apart.visible = false;
-  for (const part of frame.children.filter(joinable)) {
-    part.traverse((object) => {
-      const shape = (object as THREE.Mesh).geometry.clone().applyMatrix4(placing(object));
+  for (const apart of aparts) {
+    apart.traverse((object) => {
+      if (!(object instanceof THREE.Mesh || object instanceof THREE.Line)) return;
+      const shape = object.geometry.clone().applyMatrix4(placing(object));
       if (object instanceof THREE.Mesh) {
         // Indexed, so a shape that shares its corners keeps sharing them.
         if (!shape.index) shape.setIndex(Array.from({ length: shape.getAttribute('position').count }, (_, i) => i));
@@ -437,12 +452,9 @@ function joinParts(frame: THREE.Object3D): { whole: THREE.Group; apart: THREE.Gr
       if (object instanceof THREE.LineSegments) for (let i = 0; i < points.count; i++) ends.push(i);
       else for (let i = 0; i < points.count - (object instanceof THREE.LineLoop ? 0 : 1); i++) ends.push(i, (i + 1) % points.count);
       const segments = ends.flatMap((i) => [points.getX(i), points.getY(i), points.getZ(i)]);
-      keep((object as THREE.Line).material as THREE.Material, true, new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(segments, 3)));
+      keep(object.material as THREE.Material, true, new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(segments, 3)));
     });
-    apart.add(part);
   }
-  const whole = new THREE.Group();
-  whole.name = 'whole';
   for (const [material, { lines, shapes }] of pieces) {
     // Only what every piece has can be joined. A lit surface cannot do without its normals.
     const names = Object.keys(shapes[0]!.attributes).filter((name) => shapes.every((shape) => shape.hasAttribute(name)));
@@ -450,10 +462,9 @@ function joinParts(frame: THREE.Object3D): { whole: THREE.Group; apart: THREE.Gr
     for (const shape of shapes) for (const name of Object.keys(shape.attributes)) if (!names.includes(name)) shape.deleteAttribute(name);
     const joined = mergeGeometries(shapes);
     if (!joined) throw new Error(`The parts in ${material.name} could not be joined`);
+    for (const shape of shapes) shape.dispose();
     whole.add(lines ? new THREE.LineSegments(joined, material) : new THREE.Mesh(joined, material));
   }
-  frame.add(whole, apart);
-  return { whole, apart };
 }
 
 /** A clear lens: thin, polished and see-through. `opacity` is its own; the car's fading multiplies it. */
@@ -951,7 +962,7 @@ export function createCar(): Car {
   };
 
   // --- Nose: two fronts, the Blobeye and the Hawkeye, one shown at a time (`setFront`). Each is a group of its own,
-  // joined on its own, so either front is drawn a material at a time. The seam, chin and plate are shared.
+  // joined into the body while it is worn. The seam, chin and plate are shared.
   type Lamp = readonly [x: number, y: number, radius: number];
   interface Headlamp {
     /** Traced in the front view, for the lamp on the car's left. */
@@ -1064,10 +1075,6 @@ export function createCar(): Car {
       meshed(trapezoid(lower.topHalf, lower.top, lower.bottomHalf, lower.bottom), cell, 0.94);
     }),
   };
-  const setFront = (chosen: Front): void => {
-    for (const [name, group] of Object.entries(fronts)) group.visible = name === chosen;
-  };
-  setFront(currentFront());
   // The seam between the bumper and the wings, running back to each front arch
   line(sweep(nose, -69, 69, 12.3));
   // Chin: a lip round the bottom of the bumper
@@ -1172,8 +1179,29 @@ export function createCar(): Car {
     paint();
   };
   boxUv(car, 1);
-  // Solid, the car is drawn a material at a time for each part that moves by itself: the body, the bonnet and each wheel.
-  const joins = [car, bonnet, ...Object.values(fronts), ...hubs.map(([hub]) => hub)].map(joinParts);
+  // Solid, the car is drawn a material at a time for each part that moves by itself: the body with the front it
+  // wears, the bonnet and each wheel.
+  const parted = (frame: THREE.Object3D) => {
+    const apart = setApart(frame);
+    const whole = new THREE.Group();
+    whole.name = 'whole';
+    frame.add(whole);
+    return { whole, apart };
+  };
+  const [body, ...moving] = [car, bonnet, ...hubs.map(([hub]) => hub)].map(parted);
+  for (const { whole, apart } of moving) join(whole, [apart]);
+  const frontParts = { blobeye: setApart(fronts.blobeye), hawkeye: setApart(fronts.hawkeye) };
+  const aparts = [body!.apart, ...moving.map(({ apart }) => apart), ...Object.values(frontParts)];
+  const wholes = [body!.whole, ...moving.map(({ whole }) => whole)];
+  let worn: Front | null = null;
+  /** Wear a front: its group shown, the other hidden, and the body joined again with it. */
+  const setFront = (chosen: Front): void => {
+    if (chosen === worn) return;
+    worn = chosen;
+    for (const [name, group] of Object.entries(fronts)) group.visible = name === chosen;
+    join(body!.whole, [body!.apart, frontParts[chosen]]);
+  };
+  setFront(currentFront());
 
   let shown = 1;
   /** The plates go with the car when it fades, and with its colour when that drains. */
@@ -1197,10 +1225,8 @@ export function createCar(): Car {
     shown = opacity;
     showPlates();
     car.visible = opacity > 0.001;
-    for (const { whole, apart } of joins) {
-      whole.visible = opacity === 1;
-      apart.visible = opacity !== 1;
-    }
+    for (const whole of wholes) whole.visible = opacity === 1;
+    for (const apart of aparts) apart.visible = opacity !== 1;
     for (const material of Object.values(mat)) {
       // Each part still hides what is behind it, so the fading car does not show its own insides.
       const own = (material.userData.opacity as number | undefined) ?? 1;
