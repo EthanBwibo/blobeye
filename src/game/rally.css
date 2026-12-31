@@ -22,6 +22,8 @@
 #rally .hud b{font-family:var(--f-display); font-style:italic; font-weight:800; font-size:40px; line-height:1;
   letter-spacing:.01em; font-variant-numeric:tabular-nums}
 #rally .clock{left:20px; top:20px; min-width:190px}
+/* With a penalty the clock grows a line: the sectors move down below it */
+#rally .clock:has(.penalty:not([hidden])) ~ .splits{top:126px}
 /* the right-hand column: the buttons, then the top ten under them */
 #rally .side{position:absolute; right:20px; top:20px; display:flex; flex-direction:column; align-items:flex-end; gap:8px}
 #rally .side .hud{position:static}
@@ -285,6 +287,8 @@
 #rally.touch .hud b{font-size:24px}
 #rally.touch .clock{left:var(--l); top:var(--edge); min-width:0}
 #rally.touch .gauges{left:var(--l); right:auto; top:calc(var(--edge) + 52px); bottom:auto; transform:none; gap:4px; padding:2px 8px 2px 2px}
+/* With a penalty the clock grows a line: the gauges move down below it */
+#rally.touch .clock:has(.penalty:not([hidden])) ~ .gauges{top:calc(var(--edge) + 70px)}
 #rally.touch .gauges .revs{width:62px; height:54px}
 #rally.touch .gauges .readout{min-width:0}
 #rally.touch .gauges .readout b{font-size:22px}
