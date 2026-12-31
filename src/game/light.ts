@@ -13,6 +13,19 @@ export function pickLight(roll: number): Light {
   return LIGHTS[Math.floor(safe * LIGHTS.length)]!;
 }
 
+/** The setting in the drawer: a time of day for every run, or Random for one picked afresh each run. In the order the button goes round them. */
+export const LIGHT_CHOICES = ['random', ...LIGHTS] as const;
+export type LightChoice = (typeof LIGHT_CHOICES)[number];
+export const LIGHT_NAMES: Record<LightChoice, string> = { random: 'Random', dawn: 'Dawn', midday: 'Midday', dusk: 'Dusk', night: 'Night' };
+
+export const nextLight = (choice: LightChoice): LightChoice => LIGHT_CHOICES[(LIGHT_CHOICES.indexOf(choice) + 1) % LIGHT_CHOICES.length]!;
+
+/** The setting kept on the device. Anything else, or nothing, is Random. */
+export const readLightChoice = (stored: string | null): LightChoice => LIGHT_CHOICES.find((choice) => choice === stored) ?? 'random';
+
+/** The light for a run: the one chosen, or for Random the one a roll of the dice picks (`pickLight`). */
+export const lightFor = (choice: LightChoice, roll: number): Light => (choice === 'random' ? pickLight(roll) : choice);
+
 export interface Sky {
   /** Which way the sun is, as x, height and z in the drawing. It need not be one long. At night it is the moon. */
   sun: readonly [number, number, number];
