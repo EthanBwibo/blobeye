@@ -43,7 +43,8 @@ export function heardFrom({ eye, target }: Ear, at: Place): Heard {
   const f = [target.x - eye.x, target.y - eye.y, target.height - eye.height];
   const fl = Math.hypot(f[0]!, f[1]!, f[2]!) || 1;
   const [fx, fy, fz] = [f[0]! / fl, f[1]! / fl, f[2]! / fl];
-  // Right is up × forward, up is forward × right: the game's x, y and height make a right-handed set.
+  // Facing along x, y is to the right (the scene draws x, y and height as its x, z and y), so right is up × forward
+  // and up is forward × right.
   const rl = Math.hypot(fx, fy) || 1;
   const [rx, ry] = [-fy / rl, fx / rl];
   const [ux, uy, uz] = [-fz * fx, -fz * fy, fx * fx + fy * fy];
