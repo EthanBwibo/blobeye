@@ -19,6 +19,7 @@ vi.mock('three', async (load) => {
     domElement = {};
     info = { autoReset: true, render: { calls: 0, triangles: 0 }, reset() {} };
     xr = { enabled: false };
+    extensions = { has: () => true };
     coordinateSystem = real.WebGLCoordinateSystem;
     autoClear = true;
     getDrawingBufferSize(into: { set(x: number, y: number): unknown }) {

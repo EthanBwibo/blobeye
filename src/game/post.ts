@@ -97,8 +97,11 @@ export interface Post {
 }
 
 export function createPost(renderer: THREE.WebGLRenderer, { bloom, samples }: { bloom: boolean; samples: number }): Post {
+  // Room above white needs pictures of half floats; a graphics card that cannot draw into them gets bytes, and no glow to speak of.
+  const extensions = renderer.extensions;
+  const type = extensions.has('EXT_color_buffer_float') || extensions.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
   const target = (width: number, height: number, depth: boolean, msaa = 0) =>
-    new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, depthBuffer: depth, samples: msaa, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    new THREE.WebGLRenderTarget(width, height, { type, depthBuffer: depth, samples: msaa, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   const picture = target(1, 1, true, samples);
   const steps = bloom ? Array.from({ length: BLOOM_STEPS }, () => target(1, 1, false)) : [];
 
