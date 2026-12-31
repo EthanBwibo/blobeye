@@ -90,7 +90,7 @@
 /* split times under the clock: green ahead of the best run, red behind it */
 #rally .splits{left:20px; top:108px; min-width:190px; gap:3px; font-variant-numeric:tabular-nums}
 #rally .splits span{display:grid; grid-template-columns:1fr auto 4.4em; gap:10px}
-#rally .splits i{font-style:normal; color:var(--ink-soft)}
+#rally .splits i{font-style:normal; color:var(--ink-soft); white-space:nowrap}
 #rally .splits u{text-decoration:none}
 #rally .splits em{font-style:normal; text-align:right}
 #rally .splits .ahead em{color:var(--ahead)}
@@ -318,6 +318,9 @@
 @media (orientation:landscape){
   #rally.touch.open:not(.done) .drawer{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; justify-items:stretch; width:100%; box-sizing:border-box}
   #rally.touch:not(.done) .drawer .splits{min-width:0}
+  /* Half the drawer is narrow on a phone held sideways: the label keeps to one line and the columns close up */
+  #rally.touch:not(.done) .drawer .splits span{grid-template-columns:auto 1fr 4.4em; gap:6px}
+  #rally.touch:not(.done) .drawer .splits u{text-align:right}
   #rally.touch:not(.done) .drawer .minimap{justify-self:end}
   #rally.touch:not(.done) .drawer .codriver{grid-column:1 / -1}
   #rally.touch:not(.done) .drawer .tools{grid-column:1 / -1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px}
