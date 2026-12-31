@@ -49,11 +49,11 @@ describe('the engine parts', () => {
     expect(centres.timing.z).toBeGreaterThan(Math.max(...zs));
   });
 
-  it('cost at most 20 draws', () => {
+  it('cost at most 10 draws', () => {
     let draws = 0;
     createEngineParts(materials()).group.traverse((o) => {
       if (o instanceof THREE.Mesh || o instanceof THREE.Line) draws++;
     });
-    expect(draws).toBeLessThanOrEqual(20);
+    expect(draws).toBeLessThanOrEqual(10);
   });
 });

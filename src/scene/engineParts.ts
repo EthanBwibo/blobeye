@@ -22,8 +22,8 @@ export interface PartTag {
 /** Each part's name, where it goes, and the sheets it is named on: at most two names a sheet, so a phone's small drawing still shows. */
 export const PART_TAGS = {
   intercooler: { label: 'Intercooler', at: [0.55, 1.75, -0.2], sheets: [1, 5] },
-  intake: { label: 'Intake manifold', at: [-1.0, 1.2, 0.95], sheets: [1, 2] },
-  timing: { label: 'Timing belt cover', at: [2.65, -0.45, 1.3], sheets: [3] },
+  intake: { label: 'Intake manifold', at: [0.4, 1.2, 0.6], sheets: [1, 2] },
+  timing: { label: 'Timing belt cover', at: [1.5, 0.85, 1.3], sheets: [3] },
   turbo: { label: 'Turbo', at: [-1.2, -0.45, -2.3], sheets: [4, 5] },
 } as const satisfies Record<string, PartTag>;
 
@@ -59,63 +59,49 @@ const PLENUM = new THREE.Vector3(0, 1.0, 0.1);
 const COVER_Z = 1.16;
 
 export function createEngineParts(mat: PartMaterials): EngineParts {
-  const group = new THREE.Group();
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const curve = (points: THREE.Vector3[]) => new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.35);
-  /** One draw for all of `pieces`, in `fill`, with the drawing's ink edges as a second. */
-  function solid(pieces: THREE.BufferGeometry[], fill: THREE.Material, line: THREE.LineBasicMaterial | null = mat.line): THREE.Mesh {
-    const geometry = mergeGeometries(pieces.map((p) => (p.index ? p.toNonIndexed() : p)));
-    const mesh = new THREE.Mesh(geometry, fill);
-    if (line) mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 25), line));
-    group.add(mesh);
-    return mesh;
+  // Every piece is built in the engine's units and kept by material; at the end each material is joined into one
+  // draw, and every piece's ink edges into one more.
+  const fills = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const ink: THREE.BufferGeometry[] = [];
+  function add(fill: THREE.Material, piece: THREE.BufferGeometry, edged = true): void {
+    const flat = piece.index ? piece.toNonIndexed() : piece;
+    fills.set(fill, [...(fills.get(fill) ?? []), flat]);
+    if (edged) ink.push(new THREE.EdgesGeometry(flat, 25));
   }
   /** Pipes as the headers are drawn: metal, with an outline from a slightly larger tube seen from inside. */
-  function pipes(paths: THREE.Curve<THREE.Vector3>[], radius: number): void {
-    group.add(new THREE.Mesh(mergeGeometries(paths.map((p) => new THREE.TubeGeometry(p, 40, radius, 10))), mat.pipe));
-    group.add(new THREE.Mesh(mergeGeometries(paths.map((p) => new THREE.TubeGeometry(p, 40, radius + 0.018, 10))), mat.hull));
+  function pipe(path: THREE.Curve<THREE.Vector3>, radius: number): void {
+    add(mat.pipe, new THREE.TubeGeometry(path, 40, radius, 10), false);
+    add(mat.hull, new THREE.TubeGeometry(path, 40, radius + 0.018, 10), false);
   }
   const at = (g: THREE.BufferGeometry, x: number, y: number, z: number) => g.translate(x, y, z);
   const alongX = (r: number, len: number, seg = 28) => new THREE.CylinderGeometry(r, r, len, seg).rotateZ(Math.PI / 2);
   const alongZ = (r: number, len: number, seg = 28) => new THREE.CylinderGeometry(r, r, len, seg).rotateX(Math.PI / 2);
 
   // Intercooler: a see-through core with its fins drawn as lines, between two cast end tanks.
-  const cooler = new THREE.Group();
-  cooler.position.copy(INTERCOOLER.centre);
-  cooler.rotation.x = INTERCOOLER.tilt;
-  group.add(cooler);
   const { width, depth, thick } = INTERCOOLER;
-  const core = new THREE.BoxGeometry(width, thick, depth);
-  const coreMesh = new THREE.Mesh(core, mat.ghost);
-  coreMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(core), mat.line));
-  const fins: number[] = [];
-  for (let x = -width / 2 + 0.08; x < width / 2 - 0.04; x += 0.08) fins.push(x, thick / 2, -depth / 2, x, thick / 2, depth / 2);
-  const finLines = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(fins, 3));
-  coreMesh.add(new THREE.LineSegments(finLines, mat.soft));
-  cooler.add(coreMesh);
-  const tanks = solid([at(new THREE.BoxGeometry(0.16, 0.24, depth + 0.04), -width / 2 - 0.08, 0, 0), at(new THREE.BoxGeometry(0.16, 0.24, depth + 0.04), width / 2 + 0.08, 0, 0)], mat.alloy);
-  cooler.add(tanks);
-  cooler.updateMatrix();
-  const onCooler = (x: number, y: number, z: number) => v(x, y, z).applyMatrix4(cooler.matrix);
+  const onCooler = new THREE.Matrix4().compose(INTERCOOLER.centre, new THREE.Quaternion().setFromAxisAngle(v(1, 0, 0), INTERCOOLER.tilt), v(1, 1, 1));
+  const cooled = (x: number, y: number, z: number) => v(x, y, z).applyMatrix4(onCooler);
+  add(mat.ghost, new THREE.BoxGeometry(width, thick, depth).applyMatrix4(onCooler));
+  for (const side of [-1, 1]) add(mat.alloy, at(new THREE.BoxGeometry(0.16, 0.24, depth + 0.04), side * (width / 2 + 0.08), 0, 0).applyMatrix4(onCooler));
+  const fins: THREE.Vector3[] = [];
+  for (let x = -width / 2 + 0.08; x < width / 2 - 0.04; x += 0.08) fins.push(cooled(x, thick / 2, -depth / 2), cooled(x, thick / 2, depth / 2));
 
   // Intake manifold: a plenum along the top of the engine, see-through like the rest of the casings so the crank
   // shows from above, and a runner down to each cylinder's head.
-  solid([at(new THREE.BoxGeometry(0.42, 0.3, 1.7), PLENUM.x, PLENUM.y, PLENUM.z)], mat.ghost);
-  const runners = CYLINDERS.map((c) =>
-    curve([v(c.side * 0.18, 1.02, c.z), v(c.side * 0.9, 1.06, c.z), v(c.side * 1.55, 0.96, c.z), v(c.side * 1.92, 0.6, c.z)]),
-  );
+  add(mat.ghost, at(new THREE.BoxGeometry(0.42, 0.3, 1.7), PLENUM.x, PLENUM.y, PLENUM.z));
+  for (const c of CYLINDERS) pipe(curve([v(c.side * 0.18, 1.02, c.z), v(c.side * 0.9, 1.06, c.z), v(c.side * 1.55, 0.96, c.z), v(c.side * 1.92, 0.6, c.z)]), 0.085);
 
   // Turbocharger, behind the right bank: the hot turbine housing, the centre section and the compressor.
-  solid([at(alongX(0.3, 0.26), TURBO.x - 0.2, TURBO.y, TURBO.z), at(alongX(0.13, 0.2), TURBO.x + 0.03, TURBO.y, TURBO.z)], mat.pipe);
-  solid([at(alongX(0.34, 0.24), TURBO.x + 0.25, TURBO.y, TURBO.z), at(alongX(0.17, 0.2), TURBO.x + 0.47, TURBO.y, TURBO.z)], mat.alloy);
+  add(mat.pipe, at(alongX(0.3, 0.26), TURBO.x - 0.2, TURBO.y, TURBO.z));
+  add(mat.pipe, at(alongX(0.13, 0.2), TURBO.x + 0.03, TURBO.y, TURBO.z));
+  add(mat.alloy, at(alongX(0.34, 0.24), TURBO.x + 0.25, TURBO.y, TURBO.z));
+  add(mat.alloy, at(alongX(0.17, 0.2), TURBO.x + 0.47, TURBO.y, TURBO.z));
   // The compressor's air up to the intercooler, and the cooled air down to the manifold. How the exhaust reaches
   // the turbine is not drawn: the headers' collector moves with the header switch.
-  const charge = [
-    curve([v(TURBO.x + 0.25, TURBO.y + 0.34, TURBO.z), v(TURBO.x + 0.25, 1.1, TURBO.z + 0.1), onCooler(-width / 2 - 0.08, 0, -depth / 2 - 0.02).add(v(0, 0, -0.1))]),
-    curve([onCooler(width / 2 + 0.08, 0, -depth / 2 - 0.02).add(v(0, 0, -0.1)), v(0.55, 1.35, -1.05), v(0.12, 1.15, -0.72)]),
-  ];
-  pipes(charge, 0.1);
-  pipes(runners, 0.085);
+  pipe(curve([v(TURBO.x + 0.25, TURBO.y + 0.34, TURBO.z), v(TURBO.x + 0.25, 1.1, TURBO.z + 0.1), cooled(-width / 2 - 0.08, 0, -depth / 2 - 0.12)]), 0.1);
+  pipe(curve([cooled(width / 2 + 0.08, 0, -depth / 2 - 0.12), v(0.55, 1.35, -1.05), v(0.12, 1.15, -0.72)]), 0.1);
 
   // Timing belt cover at the front: over each head's two cam pulleys and the crank's, drawn see-through like the
   // casing, with the pulleys and the belt inside it.
@@ -129,22 +115,22 @@ export function createEngineParts(mat: PartMaterials): EngineParts {
   outline.lineTo(0.5, 0.3);
   outline.lineTo(-0.5, 0.3);
   outline.closePath();
-  const cover = new THREE.ExtrudeGeometry(outline, { depth: 0.1, bevelEnabled: false, curveSegments: 20 }).translate(0, 0, COVER_Z);
-  const coverMesh = new THREE.Mesh(cover, mat.ghost);
-  coverMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(cover, 25), mat.line));
-  group.add(coverMesh);
-  const pulleys = [-1, 1].flatMap((side) => [at(alongZ(0.22, 0.05), side * 1.95, 0.3, COVER_Z + 0.05), at(alongZ(0.22, 0.05), side * 1.95, -0.2, COVER_Z + 0.05)]);
-  solid([...pulleys, at(alongZ(0.17, 0.05), 0, 0, COVER_Z + 0.05)], mat.steel);
+  add(mat.ghost, new THREE.ExtrudeGeometry(outline, { depth: 0.1, bevelEnabled: false, curveSegments: 20 }).translate(0, 0, COVER_Z));
+  const PULLEY_Z = COVER_Z + 0.05;
+  for (const side of [-1, 1]) for (const y of [0.3, -0.2]) add(mat.steel, at(alongZ(0.22, 0.05), side * 1.95, y, PULLEY_Z));
+  add(mat.steel, at(alongZ(0.17, 0.05), 0, 0, PULLEY_Z));
   const belt = new THREE.CatmullRomCurve3(
-    [v(0, -0.18, 0), v(-1.0, -0.36, 0), v(-1.95, -0.43, 0), v(-2.18, -0.2, 0), v(-2.18, 0.3, 0), v(-1.95, 0.53, 0), v(-1.7, 0.3, 0), v(-1.0, 0.1, 0), v(0, 0.18, 0), v(1.0, 0.1, 0), v(1.7, 0.3, 0), v(1.95, 0.53, 0), v(2.18, 0.3, 0), v(2.18, -0.2, 0), v(1.95, -0.43, 0), v(1.0, -0.36, 0)],
+    [v(0, -0.18, 0), v(-1.0, -0.36, 0), v(-1.95, -0.43, 0), v(-2.18, -0.2, 0), v(-2.18, 0.3, 0), v(-1.95, 0.53, 0), v(-1.7, 0.3, 0), v(-1.0, 0.1, 0), v(0, 0.18, 0), v(1.0, 0.1, 0), v(1.7, 0.3, 0), v(1.95, 0.53, 0), v(2.18, 0.3, 0), v(2.18, -0.2, 0), v(1.95, -0.43, 0), v(1.0, -0.36, 0)].map((p) => p.setZ(PULLEY_Z)),
     true,
-  );
-  const beltLine = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(belt.getPoints(120)), mat.line);
-  beltLine.position.z = COVER_Z + 0.05;
-  group.add(beltLine);
+  ).getPoints(120);
+  ink.push(new THREE.BufferGeometry().setFromPoints(belt.flatMap((p, i) => [p, belt[(i + 1) % belt.length]!])));
 
+  const group = new THREE.Group();
+  for (const [fill, pieces] of fills) group.add(new THREE.Mesh(mergeGeometries(pieces), fill));
+  group.add(new THREE.LineSegments(mergeGeometries(ink), mat.line));
+  group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(fins), mat.soft));
   return {
     group,
-    centres: { intercooler: INTERCOOLER.centre.clone(), intake: PLENUM.clone(), turbo: TURBO.clone(), timing: v(0, 0, COVER_Z + 0.05) },
+    centres: { intercooler: INTERCOOLER.centre.clone(), intake: PLENUM.clone(), turbo: TURBO.clone(), timing: v(0, 0, PULLEY_Z) },
   };
 }
