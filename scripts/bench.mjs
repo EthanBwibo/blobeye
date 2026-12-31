@@ -6,10 +6,11 @@
  *
  *   node scripts/bench.mjs [--no-build] [--runs 3] [--label baseline-v1] [--size 1366x768]
  *                          [--case naivasha:dusk --case naivasha:night] [--quality standard]
- *                          [--against v2] [--fresh]
+ *                          [--against v2] [--fresh] [--port 4321]
  *
  * `--against <git ref>` also builds that commit, in a worktree of its own, and times it in turns with this
- * one. `--fresh` opens a new Chrome on a new profile for every run, so each is a visitor's first.
+ * one. `--fresh` opens a new Chrome on a new profile for every run, so each is a visitor's first. `--port`
+ * serves and talks to Chrome on ports from that one up, instead of any that are free.
  *
  * The cases and the builds take turns (A, B, A, B...), so drift and warming up favour neither. It stops with
  * an error if Chrome drew in software, if a run sent a time or kept anything on the device, or if a run did
@@ -20,7 +21,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync 
 import { cpus, release, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { ROOT, SOFTWARE, chromeFlags, fail, graphicsCard, openChrome, serve, sleep } from './chrome.mjs';
+import { ROOT, SOFTWARE, chromeFlags, fail, graphicsCard, openChrome, serve, sleep, usePorts } from './chrome.mjs';
 
 /** Longest a run may take, from loading the page to the finish, in seconds. */
 const PATIENCE = 300;
@@ -36,9 +37,11 @@ const { values: opts } = parseArgs({
     quality: { type: 'string' },
     against: { type: 'string' },
     fresh: { type: 'boolean', default: false },
+    port: { type: 'string' },
   },
 });
 const runs = Number(opts.runs);
+if (opts.port !== undefined) usePorts(Number(opts.port));
 const [width, height] = opts.size.split('x').map(Number);
 if (!(runs >= 1) || !(width > 0) || !(height > 0)) throw new Error('--runs takes a number, --size a size such as 1366x768');
 if (opts.quality !== undefined && !['lite', 'standard', 'high'].includes(opts.quality)) throw new Error('--quality takes lite, standard or high');
