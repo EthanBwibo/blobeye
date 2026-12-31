@@ -14,7 +14,7 @@ Reference sites for feel: lusion.co and unseen.co (scrolling and motion), oryzo.
 
 **Working**
 
-- Ten sheets, on a laptop and on a phone alike. The engine chapter: five sheets, scroll-driven camera, live firing order, exhaust pulses, hold-to-rev, header switch, light and dark themes.
+- Ten sheets, on a laptop and on a phone alike. The engine chapter: five sheets, scroll-driven camera, live firing order, exhaust pulses, hold-to-rev, header switch, light and dark themes. Around the moving engine: the turbo, the top-mount intercooler, the intake manifold and the timing belt cover, each named on the sheets that show it best (`PART_TAGS` in `src/scene/engineParts.ts`). What they are is sourced; their shapes and the pipes between them are drawn for clarity (`docs/FACTS.md`).
 - The X-ray sheet (sheet 2), on screens wider than 760px only: the paint drains out of the body, leaving a line drawing, and a simplified drivetrain shows in gold with its six parts named.
 - The rally timeline (sheet 8) and the 2004 specs table (sheet 9), on screens wider than 760px only. Every entry and figure is in `docs/FACTS.md` with its source.
 - The Safari stage on sheet 10, the last thing on the page: a time trial in 3D, seen from a chase camera behind the car, with a 3-2-1 start. Three gravel stages of about a minute each, picked on the start and finish panels: Naivasha, Hell's Gate (narrow, rocky, tight, with a hairpin before the finish) and Roysambu (fast and open, three crests and a herd of zebra). Arrow keys or WASD, Space for the handbrake, dust, a clock, and a top ten for each stage (name and time).
@@ -92,6 +92,7 @@ src/styles.css          all styling; colour tokens at the top
 src/engine/model.ts     THE source of truth: cylinders, firing, pulse timing, geometry, revs
 src/engine/model.test.ts
 src/scene/engineScene.ts  builds and animates the Three.js drawing
+src/scene/engineParts.ts  the turbo, intercooler, intake manifold and timing belt cover, and which sheets name them (tested)
 src/scene/camera.ts       camera keyframes, one per sheet, and the named sheet numbers
 src/audio/exhaust.ts      the synth: filter, volume and duck, fed the engine's state once a frame
 src/audio/exhaustVoice.ts the exhaust note itself, sample by sample (pure, tested)
