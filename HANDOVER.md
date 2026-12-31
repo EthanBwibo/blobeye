@@ -43,6 +43,7 @@ Reference sites for feel: lusion.co and unseen.co (scrolling and motion), oryzo.
 - **The animal hits have never been seen or driven by a person, or run in a browser.** They were written against their tests and the build, and `world.test.ts` draws animals knocked over and thrown up. Expect to tune the speed each costs (`HIT.cost`), the throw and tumble (`TUMBLE`, the `thrown` and `hop` sums in `knockAnimal`), the shake (`shake` in `rally.ts`) and the buzz (`BUZZ.hit`). How "Pole sana!" sounds depends on the browser's English voice.
 - **The way in was run once in headless Chrome at 1366×768 (software drawing, so slow), on the dark theme, and nowhere else.** The first frame matched the sheet, the stage came through the grid, the camera swung behind the car, the count started, and Escape put the car back on the sheet. Not seen at full speed, on a phone, in the light theme, or by a person. Expect to tune `INTRO` in `src/game/intro.ts` and the edge in `REVEAL_GLSL` (`src/game/world.ts`).
 - **The sound has never been heard by a person.** It was written blind. Expect to tune it (issue: "Tune the exhaust sound by ear").
+- **The tyres and the wind on a stage have never been heard by a person.** Synthesised, no recordings: stones flicked up by the tyres (more with speed and with a slide), a low roll, a scrabble when sliding, softer on sand, mud, grass and bush, a wash and a splash in water, quiet in the air over a crest, and wind rising with speed. They sit under the exhaust, at `ROAD_LEVEL` in `src/audio/exhaust.ts`, go down with it for the co-driver and off with the sound button. Expect to tune every number in `ROAD` in `src/audio/roadVoice.ts` by ear. Which surface the tyres are on is `roadSoundOf` in `src/game/roadSound.ts`.
 - **Hell's Gate, Roysambu, the ghost, the stage picker, the touch controls (wheel, arrow pads, pedals, handbrake, the drawer), the far chase, bonnet and cockpit cameras, the hairpin and the phone layout of the timeline and specs sheets have never been seen or used by a person, or run in a browser at all.** They were written against their tests and the build. Expect to tune the routes and medal times (`src/game/stages.ts`), the ghost's opacity (`GHOST_OPACITY` in `src/game/world.ts`), the tilt (`FULL_TILT` and `STEADY` in `src/game/touch.ts`; the sign has been worked out on paper, not on a phone), the wheel's travel (`WHEEL_REACH`), the handbrake (`handbrake*` in `HANDLING`), and the phone layout (`#rally.touch` in `src/game/rally.css`). Full screen and the landscape lock only work where the browser allows them (not on an iPhone), and only from a tap. The frame rate on a phone has not been measured.
 - **The Safari stage has never been driven or seen by a person.** Its 3D view has been run from start to finish only in headless Chrome, by the scripted driver for the benchmark, with no page errors; the way in only once (see above). It was written blind against its tests and the build: a scripted driver finishes in about 64 seconds without leaving the road. Expect to tune `HANDLING` in `src/game/handling.ts`, `CHASE` in `src/game/chase.ts`, and the colours (`--sky`, `--haze`, `--hills` and the rest in `src/styles.css`) by eye. Its frame rate has been measured only in headless Chrome on one laptop (see Measuring, above).
 - **Hitting an animal.** At more than 3 m/s the car knocks it aside (`knockAnimal` in `src/game/stage.ts`): the car loses a share of its speed for the animal's size (`HIT.cost` in `src/game/hazards.ts`: giraffe 50%, zebra 40%, ostrich 16%, warthog 10%), the camera shakes, the phone buzzes, the co-driver says "Pole sana!", and 5 s go on the clock (`HIT.penalty`), shown under the clock, in the middle of the screen and on the end screen. The penalty is in `trial.time` itself, so the splits, the medal, the ghost's recording and the shared board all carry it; the animals walk by `worldTime` (the clock less penalties) so they do not jump when it is added. The animal is thrown along the car's way, tumbles over once and comes to rest on its side beside the road, never on it (`knockedPose`, `TUMBLE`): zebra and giraffe stay lying there, warthogs and ostrich get up after a moment and limp off into the bush. No blood, nothing harmed shown. Each animal can be hit once a run.
@@ -93,7 +94,8 @@ src/scene/engineScene.ts  builds and animates the Three.js drawing
 src/scene/camera.ts       camera keyframes, one per sheet, and the named sheet numbers
 src/audio/exhaust.ts      the synth: filter, volume and duck, fed the engine's state once a frame
 src/audio/exhaustVoice.ts the exhaust note itself, sample by sample (pure, tested)
-src/audio/synth.worklet.ts runs the voice on the browser's audio thread (an AudioWorklet)
+src/audio/roadVoice.ts    the tyres and the wind on a stage, sample by sample (pure, tested)
+src/audio/synth.worklet.ts runs the voices on the browser's audio thread (an AudioWorklet)
 src/ui/controls.ts        dock buttons
 src/ui/readouts.ts        tachometer, firing strip, pulse timeline
 src/ui/scroll.ts          smooth scrolling (Lenis), a snap point per sheet, keyboard paging
@@ -103,6 +105,7 @@ src/ui/rallyGate.ts       the way in to the Safari stages: fetches the game on t
 src/scene/handoff.ts      the drawing's car as handed to the stage, with the drawing's camera (types only)
 src/game/intro.ts         the way in as one shot: the car rolling up to the line, the grid dissolving, the camera swinging round (pure, tested)
 src/game/handling.ts      how the car drives on gravel (pure, tested)
+src/game/roadSound.ts     what the tyres are on and how fast they go, for the sound (pure, tested)
 src/game/autopilot.ts     the scripted driver the medal times were set against; the tests and the benchmark drive with it (pure)
 src/game/perf.ts          frame times kept and summed up, and the ?perf, ?bench and ?quality switches (pure, tested)
 src/game/quality.ts       the quality levels, the level a device starts on, and the automatic resolution (pure, tested)
@@ -141,7 +144,7 @@ scripts/chrome.mjs        what those share: a server for the build and a headles
 1. `stepEngine` advances rpm and crank angle.
 2. `scene.render` positions pistons, rods, pulses and the camera from that state and the scroll position.
 3. `updateReadouts` updates the DOM readouts from the same state.
-4. `synth.update` hands rpm, throttle and headers to the audio thread, where the AudioWorklet fires the thumps from them.
+4. `synth.update` hands rpm, throttle and headers, and on a stage `state.road`, to the audio thread, where the AudioWorklet fires the thumps and flicks the stones from them.
 
 Add a new behaviour by putting the numbers in `model.ts` first, testing them, then drawing and sounding them.
 

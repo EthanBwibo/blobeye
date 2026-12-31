@@ -9,8 +9,8 @@
  * `--dev` listens to the development server instead of the build.
  *
  * For each page: on `/` it presses the dock's sound button, `?bench` presses it by itself. It then takes
- * the loudness (RMS) of what reaches the speakers every half second for a few seconds, and names the
- * AudioWorklet processors the page made. It fails if a page made none, or stayed silent.
+ * the loudness (RMS) of what reaches the speakers every half second for a few seconds, and of what each
+ * AudioWorklet processor the page made puts out before the volumes. It fails if a page made none, or stayed silent.
  */
 import { parseArgs } from 'node:util';
 import { fail, openChrome, serve, sleep, usePorts } from './chrome.mjs';
@@ -42,16 +42,22 @@ const TAP = `(() => {
   if (Worklet) window.AudioWorkletNode = class extends Worklet {
     constructor(context, name, options) {
       super(context, name, options);
-      made.push(name);
+      const tap = Object.assign(context.createAnalyser(), { fftSize: 2048 });
+      connect.call(this, tap);
+      made.push({ name, tap });
     }
   };
 })()`;
 
-const LOUDNESS = `(() => window.__taps.map((tap) => {
-  const data = new Float32Array(tap.fftSize);
-  tap.getFloatTimeDomainData(data);
-  return Math.sqrt(data.reduce((sum, v) => sum + v * v, 0) / data.length);
-}).reduce((a, b) => Math.max(a, b), 0))()`;
+/** The loudness (RMS) at the speakers, and of each processor's own output before the volumes. */
+const LOUDNESS = `(() => {
+  const rms = (tap) => {
+    const data = new Float32Array(tap.fftSize);
+    tap.getFloatTimeDomainData(data);
+    return Number(Math.sqrt(data.reduce((sum, v) => sum + v * v, 0) / data.length).toFixed(4));
+  };
+  return { out: Math.max(0, ...window.__taps.map(rms)), ...Object.fromEntries(window.__processors.map(({ name, tap }) => [name, rms(tap)])) };
+})()`;
 
 const site = await serve({ dev: opts.dev });
 const chrome = await openChrome(1366, 768);
@@ -71,14 +77,15 @@ try {
     const levels = [];
     for (let t = 0; t < Number(opts.seconds) * 2; t++) {
       await sleep(500);
-      levels.push(Number((await chrome.evaluate(LOUDNESS)).toFixed(4)));
+      levels.push(await chrome.evaluate(LOUDNESS));
     }
-    const processors = await chrome.evaluate('window.__processors');
     const state = await chrome.evaluate(`(window.__taps[0]?.context.state) ?? 'no audio'`);
-    const loud = levels.filter((v) => v > 0.001).length;
-    console.log(`${path}: context ${state}, processors [${processors.join(', ')}], loudness every 0.5 s: ${levels.join(' ')}`);
+    const names = Object.keys(levels[0] ?? {}).filter((name) => name !== 'out');
+    console.log(`${path}: context ${state}, processors [${names.join(', ')}], loudness every 0.5 s:`);
+    for (const name of ['out', ...names]) console.log(`  ${name.padEnd(8)} ${levels.map((l) => l[name].toFixed(3)).join(' ')}`);
     for (const e of errors) console.log(`  console: ${e}`);
-    if (!processors.length || loud < levels.length / 2) {
+    const loud = levels.filter((l) => l.out > 0.001).length;
+    if (!names.length || loud < levels.length / 2) {
       console.log('  FAIL: no worklet, or mostly silent');
       failed = true;
     }

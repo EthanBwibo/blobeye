@@ -3,6 +3,7 @@
  * pure voices, so what they play is what the voices' tests hear. Loaded by `exhaust.ts` with `addModule`.
  */
 import { createExhaustVoice } from './exhaustVoice';
+import { createRoadVoice, surfaceOf } from './roadVoice';
 
 // What the audio thread's global scope has, which TypeScript's DOM types leave out.
 declare const sampleRate: number;
@@ -35,3 +36,27 @@ class ExhaustProcessor extends AudioWorkletProcessor {
 }
 
 registerProcessor('exhaust', ExhaustProcessor);
+
+/** The tyres and the wind, on a stage. `on` is 0 off a stage: the voice fades to silence and then does no work. */
+class RoadProcessor extends AudioWorkletProcessor {
+  static parameterDescriptors = [
+    { name: 'on', defaultValue: 0, minValue: 0, maxValue: 1, automationRate: 'k-rate' },
+    { name: 'speed', defaultValue: 0, minValue: 0, automationRate: 'k-rate' },
+    { name: 'slide', defaultValue: 0, minValue: 0, automationRate: 'k-rate' },
+    { name: 'surface', defaultValue: 0, minValue: 0, maxValue: 2, automationRate: 'k-rate' },
+    { name: 'grounded', defaultValue: 1, minValue: 0, maxValue: 1, automationRate: 'k-rate' },
+  ];
+
+  private readonly voice = createRoadVoice(sampleRate);
+
+  process(_inputs: Float32Array[][], outputs: Float32Array[][], params: Params): boolean {
+    const road =
+      params.on![0]! > 0.5
+        ? { speed: params.speed![0]!, slide: params.slide![0]!, surface: surfaceOf(params.surface![0]!), grounded: params.grounded![0]! > 0.5 }
+        : null;
+    this.voice.render(outputs[0]![0]!, road);
+    return true;
+  }
+}
+
+registerProcessor('road', RoadProcessor);

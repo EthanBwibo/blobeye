@@ -1,14 +1,20 @@
 import type { EngineState } from '../engine/model';
+import { SURFACE_CODE } from './roadVoice';
 import workletUrl from './synth.worklet.ts?worker&url';
 
+/** How loud the tyres and wind are against the exhaust. A guess, to be tuned by ear. */
+const ROAD_LEVEL = 0.55;
+
 /**
- * The exhaust note, played on the browser's audio thread by an AudioWorklet (`synth.worklet.ts`), which runs
- * the pure voice in `exhaustVoice.ts`. Here: the filter, the volume and the duck, and handing the engine's
- * revs, throttle and headers to the audio thread once a frame.
+ * The exhaust note, and on a stage the tyres and the wind under it, played on the browser's audio thread by
+ * an AudioWorklet (`synth.worklet.ts`), which runs the pure voices in `exhaustVoice.ts` and `roadVoice.ts`.
+ * Here: the filter, the volumes and the duck, and handing the engine's and the road's state to the audio
+ * thread once a frame. The sound button and the duck turn both down together.
  */
 export class ExhaustSynth {
   private ctx: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
+  private roadNode: AudioWorkletNode | null = null;
   private lowpass: BiquadFilterNode | null = null;
   private gain: GainNode | null = null;
   /** Between the volume and the speakers: turned down while the co-driver speaks. */
@@ -46,6 +52,14 @@ export class ExhaustSynth {
     node.parameters.get('throttle')!.setValueAtTime(state.throttle ? 1 : 0, at);
     node.parameters.get('unequal')!.setValueAtTime(state.mode === 'unequal' ? 1 : 0, at);
     if (state.running) lowpass.frequency.setTargetAtTime(420 + state.rpm * 0.32, at, 0.05);
+    const road = this.roadNode?.parameters;
+    if (!road) return;
+    road.get('on')!.setValueAtTime(state.road ? 1 : 0, at);
+    if (!state.road) return;
+    road.get('speed')!.setValueAtTime(state.road.speed, at);
+    road.get('slide')!.setValueAtTime(state.road.slide, at);
+    road.get('surface')!.setValueAtTime(SURFACE_CODE[state.road.surface], at);
+    road.get('grounded')!.setValueAtTime(state.road.grounded ? 1 : 0, at);
   }
 
   /** The filter and volumes are there at once; the exhaust joins them when the audio thread has its code. */
@@ -72,7 +86,14 @@ export class ExhaustSynth {
           processorOptions: { rpm: this.state.rpm },
         });
         node.connect(lowpass);
+        // The road goes in after the exhaust's filter, below it, but under the same volume and duck.
+        const roadNode = new AudioWorkletNode(ctx, 'road', { numberOfInputs: 0, outputChannelCount: [1] });
+        const roadLevel = ctx.createGain();
+        roadLevel.gain.value = ROAD_LEVEL;
+        roadNode.connect(roadLevel);
+        roadLevel.connect(gain);
         this.node = node;
+        this.roadNode = roadNode;
         this.update();
       })
       .catch((err: unknown) => console.warn('Exhaust sound unavailable:', err));

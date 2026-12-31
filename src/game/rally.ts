@@ -34,6 +34,7 @@ import { createVoice } from './voice';
 import { QUALITY, QUALITY_NAMES, levelFor, newScaling, nextQuality, readQuality, stepScaling, type QualityChoice, type QualityLevel, type Scaling } from './quality';
 import { UNIT, createWorld, type Puff, type World, type WorldStats } from './world';
 import { HIT } from './hazards';
+import { roadSoundOf } from './roadSound';
 import { bearingInModel, blendOrbit, farShown, introCar, introDone, orbitOf, revealReach, swung, viewOf, type Orbit } from './intro';
 import type { Handoff } from '../scene/handoff';
 
@@ -1158,6 +1159,7 @@ export function startRally(host: RallyHost): Rally {
     if (waitingForTurn()) {
       letGo();
       host.engine.throttle = false;
+      host.engine.road = null;
       requestAnimationFrame(frame);
       return;
     }
@@ -1225,6 +1227,7 @@ export function startRally(host: RallyHost): Rally {
     revs += (engineRpm(carSpeeds(trial.car).forward) - revs) * (1 - Math.exp(-dt * 12));
     host.engine.rpm = revs;
     host.engine.throttle = trial.phase === 'running' && throttleHeld();
+    host.engine.road = roadSoundOf(stage, trial);
     // Fewer pixels while frames come late, and back up once they stop. Not while measuring.
     if (!host.fixedScale) {
       const next = stepScaling(scaling, ms);
@@ -1247,6 +1250,7 @@ export function startRally(host: RallyHost): Rally {
     window.removeEventListener('deviceorientation', onTilt);
     scheme.removeEventListener('change', repaint);
     host.engine.throttle = false;
+    host.engine.road = null;
     voice.dispose();
     if (ducked) host.duckEngine?.(false);
     if (document.fullscreenElement) {
