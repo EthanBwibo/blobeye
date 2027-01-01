@@ -198,20 +198,26 @@ describe('the small random changes', () => {
     }
   });
 
-  it('play each engine loop in stretches of 0.25 to 0.5 s from anywhere in it, cross-faded in 50 ms', () => {
-    expect(GRAIN.fade).toBeLessThan(GRAIN.length[0]);
+  it('play each engine loop in stretches of 0.25 to 0.5 s from random points of it, cross-faded in 50 ms', () => {
     for (const { loop } of recordings.engine) {
+      // Shorter in a loop too short for them, but still varied, and longer than the fade.
+      const lengths = draws.map((random) => nextGrain(random, loop).length);
+      expect(Math.min(...lengths)).toBeGreaterThan(2 * GRAIN.fade);
+      expect(Math.max(...lengths) / Math.min(...lengths)).toBeGreaterThan(1.9);
+      if (loop > 1.2) expect([Math.min(...lengths), Math.max(...lengths)]).toEqual([0.25, 0.5]);
       for (const random of draws) {
         const { offset, length } = nextGrain(random, loop);
         expect(offset).toBeGreaterThanOrEqual(0);
-        expect(offset).toBeLessThanOrEqual(loop);
-        expect(length).toBeGreaterThanOrEqual(0.25);
         expect(length).toBeLessThanOrEqual(0.5);
+        // The stretch and its fade out, even at 1.6 times the recording's speed, end before the loop's own join.
+        expect(offset + length + 1.6 * GRAIN.fade).toBeLessThanOrEqual(loop);
       }
     }
-    // Not from the same point each time.
-    const starts = new Set(draws.slice(3).map((random) => nextGrain(random, 1).offset.toFixed(2)));
-    expect(starts.size).toBeGreaterThan(50);
+    // Not from the same point each time, and from all over the first half of even the shortest loop.
+    const shortest = Math.min(...recordings.engine.map((e) => e.loop));
+    const starts = draws.slice(3).map((random) => nextGrain(random, shortest).offset);
+    expect(new Set(starts.map((t) => t.toFixed(3))).size).toBeGreaterThan(50);
+    expect(Math.max(...starts)).toBeGreaterThan(shortest / 2 - 0.1);
   });
 
   it('give each new surface an attack of 50 to 120 ms', () => {

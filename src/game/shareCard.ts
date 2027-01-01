@@ -31,7 +31,7 @@ export function cardWords(card: Card): { kicker: string; stage: string; time: st
     medal: card.medal ? card.medal.toUpperCase() : 'NO MEDAL',
     penalty: card.penalty > 0 ? `incl. +${card.penalty} s penalty` : '',
     plate: card.plate,
-    foot: 'Blobeye · unofficial fan project',
+    foot: 'Hawkeye · unofficial fan project',
   };
 }
 
@@ -44,7 +44,7 @@ export function shareText(card: Card, url: string): string {
 /** The file name for the picture: the stage and the time, nothing a file system minds. */
 export function cardFileName(card: Card): string {
   const stage = card.stage.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  return `blobeye-${stage || 'stage'}-${formatTime(card.time).replace(/[:.]/g, '-')}.png`;
+  return `hawkeye-${stage || 'stage'}-${formatTime(card.time).replace(/[:.]/g, '-')}.png`;
 }
 
 /** The colours for the card, read from the game's screen so they follow the theme and the time of day. */

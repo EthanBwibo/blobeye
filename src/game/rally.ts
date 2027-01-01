@@ -22,8 +22,9 @@ import { kmh, needleAngle, revMeterSvg, DIAL } from './instruments';
 import { boardKey, openBoard, SEASON, STAGE_ID, type Board } from './leaderboard';
 import { LIGHT_NAMES, SKIES, lampStrength, lightFor, nextLight, readLightChoice, type Light, type LightChoice } from './light';
 import { minimapSvg } from './minimap';
-import { paceNotes, shownAt, type Note } from './notes';
-import { caption, cautionSvg, signSvg, tone } from './paceIcons';
+import { paceNotes, stripAt, type Note } from './notes';
+import { LIGHTS_ICON, TURN_ICON, callHtml, shoutHtml, svg } from './paceIcons';
+import { createPaceStrip, stripParts } from './paceStrip';
 import { scatter } from './scenery';
 import { MEDALS, formatGap, keepBest, medalFor, medalNote, paceLine, paceTargets, parseBestRun, sectorGap, sectorTimes, verdict, type BestRun, type MedalTimes } from './splits';
 import { drawCard, shareCard, type Card } from './shareCard';
@@ -252,10 +253,11 @@ export function startRally(host: RallyHost): Rally {
     <div class="way"></div>
     <div class="hud clock"><span data-stage-name></span><b data-time>0:00.00</b><em class="penalty" data-penalty hidden></em></div>
     <div class="hud splits" data-splits>${Array.from({ length: sectors }, (_, i) => `<span data-split><i>Sector ${i + 1}</i><u>–</u><em></em></span>`).join('')}</div>
-    <div class="pace" data-pace hidden><div class="note now" data-pace-now></div><div class="note then" data-pace-then></div></div>
+    <div class="pace" data-pace aria-hidden="true"></div>
+    <div class="shout" data-shout aria-hidden="true"></div>
     <p class="sr" aria-live="polite" data-pace-said></p>
     <div class="hud sector" data-sector hidden><span data-sector-name></span><b data-sector-time></b><em data-sector-gap></em></div>
-    <div class="wrongway" data-wrongway role="alert" hidden>Wrong way</div>
+    <div class="wrongway" data-wrongway role="alert" hidden>${svg(TURN_ICON)}<span>Wrong way</span>${svg(TURN_ICON)}</div>
     <button type="button" class="hud reset" data-reset hidden>Reset to road<small>R</small></button>
     <div class="hud minimap" data-map></div>
     <div class="hud gauges"><div class="dial">${revMeterSvg()}</div><div class="readout"><span>Gear</span><b data-gear>1</b><span>km/h</span><b data-speed>0</b></div></div>
@@ -282,7 +284,7 @@ export function startRally(host: RallyHost): Rally {
   root.prepend(world.canvas);
   const part = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
   const [timeEl, callEl, callBig, callSmall, credit, wayEl] = [part('[data-time]'), part('[data-call]'), part('[data-call-big]'), part('[data-call-small]'), part('[data-credit]'), part('.way')];
-  const [paceEl, paceNow, paceThen, paceSaid, verdictEl, targetsEl, stageName] = [part('[data-pace]'), part('[data-pace-now]'), part('[data-pace-then]'), part('[data-pace-said]'), part('[data-verdict]'), part('[data-targets]'), part('[data-stage-name]')];
+  const [paceEl, shoutEl, paceSaid, verdictEl, targetsEl, stageName] = [part('[data-pace]'), part('[data-shout]'), part('[data-pace-said]'), part('[data-verdict]'), part('[data-targets]'), part('[data-stage-name]')];
   const [side, stagesEl, mapEl] = [part('[data-side]'), part('[data-stages]'), part('[data-map]')];
   const [sectorEl, sectorName, sectorTime, sectorGapEl, wrongEl] = [part('[data-sector]'), part('[data-sector-name]'), part('[data-sector-time]'), part('[data-sector-gap]'), part('[data-wrongway]')];
   const [gearEl, speedEl, codriverEl] = [part('[data-gear]'), part('[data-speed]'), part<HTMLButtonElement>('[data-codriver]')];
@@ -434,8 +436,6 @@ export function startRally(host: RallyHost): Rally {
   let wrong: WrongWay = newWrongWay();
   /** Seconds left on the sector time in the middle of the screen. */
   let flash = 0;
-  /** Which calls are drawn at the top, so the icons are only drawn again when they change. */
-  let shownCalls = '';
   /** The calls painted under the stage before the run (`warmCalls`). */
   let warm: HTMLElement[] = [];
   let ducked = false;
@@ -470,7 +470,6 @@ export function startRally(host: RallyHost): Rally {
     nextCall = 0;
     wrong = newWrongWay();
     flash = 0;
-    shownCalls = '';
     gearNow = 1;
     voice.hush();
     askedForLights = false;
@@ -500,6 +499,7 @@ export function startRally(host: RallyHost): Rally {
     askedForLights = true;
     voice.say('Lights!', { urgent: true });
     setText(paceSaid, 'Lights!');
+    shout(LIGHTS_ICON, 'Lights!');
   };
 
   // --- Stuck off the road: after a moment, a way back onto it
@@ -545,6 +545,7 @@ export function startRally(host: RallyHost): Rally {
     current = next;
     ({ stage, world, notes } = current);
     root.prepend(world.canvas);
+    strip.reset(notes);
     warmCalls();
     world.setScale(scaling.scale);
     resize();
@@ -1068,50 +1069,35 @@ export function startRally(host: RallyHost): Rally {
     flash = SECTOR_FLASH;
   };
 
-  /** The calls at the top: the next one large, the one after it smaller beside it. */
-  const noteHtml = (note: Note): string => {
-    const words = caption(note.sign);
-    return `<div class="icons">${signSvg(note.sign)}${cautionSvg(note.sign.caution, tone(note.sign))}</div>${words ? `<span>${words}</span>` : ''}`;
-  };
+  /** The calls at the top (src/game/paceStrip.ts). */
+  const strip = createPaceStrip(paceEl, notes);
   /**
    * Chrome builds each way it paints the first time a page needs it, in its graphics process, and the stage
-   * waits for it: in a fresh Chrome, the first call to come up with a call after it held the stage up for 100
-   * to 450 ms. So before the run the calls are painted where they go, under the stage, where they are not
-   * seen: the fullest call there is (its sign, its caution and its words), alone and with a call after it.
-   * The calls are centred by moving them back half their width, so they land on whole pixels or halfway
-   * between as that width falls, and Chrome paints the two differently: each is painted both ways. Taken
-   * away once the run starts.
+   * waits for it: in a fresh Chrome, the first call to come up held the stage up for 100 to 450 ms. So before
+   * the run a full strip is painted where it goes, under the stage, where it is not seen: the three calls
+   * with the most to them, and links between. A strip whose left edge falls between pixels is painted
+   * differently, so it is painted both ways. Taken away once the run starts.
    */
   const warmCalls = (): void => {
     for (const panel of warm) panel.remove();
-    const fullest = notes.map(noteHtml).reduce((a, b) => (b.length > a.length ? b : a), '');
-    const calls = [`<div class="note now">${fullest}</div>`, `<div class="note now">${fullest}</div><div class="note then">${fullest}</div>`];
-    warm = calls.flatMap((html) =>
-      [0, 0.5].map((shift) => {
-        const panel = document.createElement('div');
-        panel.className = 'pace warm';
-        panel.setAttribute('aria-hidden', 'true');
-        panel.style.transform = `translateX(calc(-50% + ${shift}px))`;
-        panel.innerHTML = html;
-        return panel;
-      }),
-    );
+    const fullest = notes.map((note, index) => ({ index, size: callHtml(note).length })).sort((a, b) => b.size - a.size).slice(0, 3);
+    const html = stripParts(notes, fullest.map(({ index }, i) => ({ index, link: i === 0 ? 'into' : i === 1 ? 120 : null }))).map((p) => p.html).join('');
+    warm = [0, 0.5].map((shift) => {
+      const panel = document.createElement('div');
+      panel.className = 'pace warm';
+      panel.setAttribute('aria-hidden', 'true');
+      panel.style.marginLeft = `${shift}px`;
+      panel.innerHTML = html;
+      panel.firstElementChild?.classList.add('lead');
+      return panel;
+    });
     root.append(...warm);
   };
   warmCalls();
-  const showCalls = (): void => {
-    const shown = trial.phase === 'running' && !wrong.shown ? shownAt(notes, trial.progress) : null;
-    const key = shown ? `${shown.now}:${shown.then}` : '';
-    if (key === shownCalls) return;
-    shownCalls = key;
-    paceEl.hidden = shown === null;
-    if (!shown) return;
-    const now = notes[shown.now]!;
-    paceNow.innerHTML = noteHtml(now);
-    paceNow.setAttribute('aria-label', now.say);
-    const then = shown.then === null ? null : notes[shown.then]!;
-    paceThen.innerHTML = then ? noteHtml(then) : '';
-    paceThen.hidden = then === null;
+  const showCalls = (): void => strip.show(trial.phase === 'running' && !wrong.shown ? stripAt(notes, trial.progress) : []);
+  /** A call off the notes, low in the middle for a moment: its animation fades it away (rally.css). */
+  const shout = (icon: string, word: string): void => {
+    shoutEl.innerHTML = shoutHtml(icon, word);
   };
 
   /** Rev meter, gear and speed in the corner, and the car on the minimap. */

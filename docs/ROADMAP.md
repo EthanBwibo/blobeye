@@ -27,14 +27,14 @@ Make the boxer engine explainer feel finished: sound tuned by ear, smooth scroll
 
 ## M2 · The car
 
-Put a Blobeye around the engine: hero stop, X-ray drivetrain stop, and the camera dive into the engine bay.
+Put a Hawkeye around the engine: hero stop, X-ray drivetrain stop, and the camera dive into the engine bay.
 
-- [ ] Decide how to get a Blobeye body: licensed model or built in code · `3d` `research`
+- [x] Decide how to get the body: a licensed CC BY model, on the stage (#108) and the sheets (#112) · `3d` `research`
 - [ ] Asset pipeline for 3D models · `3d` `performance` `infra`
 - [ ] Hero stop: the car on the drawing sheet · `3d` `design`
 - [ ] X-ray stop: symmetrical all-wheel drive · `3d` `content`
 - [ ] Camera dive from the car into the engine bay · `3d` `design`
-- [ ] Hawkeye facelift toggle · `3d` `content`
+- [x] ~~Hawkeye facelift toggle~~: dropped in #112, the site is the Hawkeye now · `3d` `content`
 
 ## M3 · Heritage
 

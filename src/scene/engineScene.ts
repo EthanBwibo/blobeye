@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   CRANK_RADIUS,
   CYLINDERS,
@@ -10,9 +11,9 @@ import {
   type EngineState,
   type HeaderMode,
 } from '../engine/model';
-import { CAR_CENTRE, ENGINE_BAY, WHEELS } from '../car/model';
+import { CAR_CENTRE, ENGINE_BAY } from '../car/model';
 import { DRIVE_OFF_SHEET, ENGINE_FIRST_SHEET, NARROW_WIDTH, cameraAt, cameraDistanceScale, diveDepth, narrowCentre, smoothstep } from './camera';
-import { createCar } from './carScene';
+import { createSiteCar } from './siteCar';
 import { lightStudio } from './studio';
 import { XRAY_LAYER, createDrivetrain } from './drivetrainScene';
 import { createGlow } from './glow';
@@ -30,8 +31,6 @@ export interface EngineScene {
   applyTheme(): void;
   /** Hold the car at a fixed angle (radians) instead of the slow hero turn. `null` lets it turn again. */
   holdTurn(angle: number | null): void;
-  /** Lift the bonnet by this angle in radians. 0 shuts it. */
-  openBonnet(angle: number): void;
   /** True once the car has driven off the Safari sheet. Never true with reduced motion, where it stays parked. */
   readonly carGone: boolean;
   /** True once the car has turned away on the Safari sheet and begun to pull off. Never true with reduced motion. */
@@ -50,6 +49,8 @@ export interface EngineScene {
 export interface SceneLabels {
   cylinders: HTMLElement[];
   front: HTMLElement;
+  /** Shown over the car's place until its model has come, or if it cannot be had. */
+  loading: HTMLElement;
   /** A name for each part of the drivetrain, in the order of `DRIVETRAIN`. Empty where there is no X-ray sheet. */
   parts: HTMLElement[];
   /** A name for each of the engine's breathing and timing parts, keyed as in `PART_TAGS`. */
@@ -105,7 +106,7 @@ export function createEngineScene(
   const engine = new THREE.Group();
   world.add(engine);
 
-  const car = createCar();
+  const car = createSiteCar(reducedMotion);
   car.group.scale.setScalar(CAR_SCALE);
   car.group.position.set(...ENGINE_BAY).multiplyScalar(-CAR_SCALE);
   world.add(car.group);
@@ -332,8 +333,13 @@ export function createEngineScene(
   let lent = false;
   /** The car is out of the picture once it has gone this far. */
   const OUT_OF_SIGHT = 45;
-  /** How far the bonnet lifts, the angle the car turns to before it leaves, and how it gathers speed. */
-  const BONNET_OPEN = 0.95;
+  /**
+   * The car's swing on the opening sheet, in radians: the heading it swings about, turned to show more of its side
+   * than the other whole-car sheets do, how far either way it goes, how fast the swing goes round, and how much
+   * further back the camera stands for it on a phone.
+   */
+  const HERO_SWING = { about: -0.28, reach: 0.12, speed: 0.22, narrowRoom: 0.16 };
+  /** The angle the car turns to before it leaves, and how it gathers speed. */
   const AWAY_ANGLE = 2.4;
   const TURN_TIME = 1.4;
   const PULL_AWAY = 9;
@@ -344,7 +350,9 @@ export function createEngineScene(
     const view = cameraAt(sheet, xray);
     want.position.set(...view.position);
     want.target.set(...view.target);
-    want.position.sub(want.target).multiplyScalar(cameraDistanceScale(camera.aspect, narrow, clearAbove)).add(want.target);
+    // On a phone the opening sheet's car, turned to show its side, is longer across than the engine: stand back a little.
+    const heroRoom = narrow ? 1 + HERO_SWING.narrowRoom * (1 - range(sheet, 0, 0.3)) * (1 - xray) : 1;
+    want.position.sub(want.target).multiplyScalar(cameraDistanceScale(camera.aspect, narrow, clearAbove) * heroRoom).add(want.target);
 
     const ease = reducedMotion ? 1 : 1 - Math.exp(-dt * 4.5);
     cam.position.lerp(want.position, ease);
@@ -361,20 +369,22 @@ export function createEngineScene(
     }
     camera.lookAt(cam.target);
 
-    // Going in: the bonnet lifts, then the body fades as the camera passes through it. Coming out is the same in reverse.
+    // Going in: the body turns to an X-ray as the camera rises over it, the engine shows through, and the X-ray
+    // fades as the camera passes through it. Coming out is the same in reverse.
     const depth = diveDepth(sheet);
-    car.setBonnet(BONNET_OPEN * range(depth, 0.2, 0.5));
+    car.step(dt);
     car.setOpacity(1 - range(depth, 0.7, 0.94));
     engine.visible = depth > 0.18;
     const showLabels = depth > 0.9;
-    // The X-ray sheet: the paint drains out of the body and the drivetrain comes up in gold.
-    car.setXray(xray);
+    // The X-ray sheet: the paint goes, the body is left as its edges, and the drivetrain comes up inside it.
+    car.setXray(Math.max(xray, range(depth, 0.15, 0.55)));
     drivetrain.setOpacity(xray);
 
-    // The whole car turns slowly on the opening sheet, and comes round to face the camera as you scroll on.
+    // The car swings slowly on the opening sheet, and comes round to face the camera as you scroll on.
     // It stops turning, and squares up, for the X-ray.
-    if (!reducedMotion && sheet < 0.5 && xray === 0) turn = (turn + dt * 0.16) % (Math.PI * 2);
-    const unwound = turn > Math.PI ? turn - Math.PI * 2 : turn;
+    // On the opening sheet the car swings gently either side of its front three-quarter view, never head on.
+    if (!reducedMotion && sheet < 0.5 && xray === 0) turn = (turn + dt * HERO_SWING.speed) % (Math.PI * 2);
+    const unwound = HERO_SWING.about + HERO_SWING.reach * Math.sin(turn);
     // On the Safari sheet, the last one, it turns away and drives off.
     // With reduced motion it turns and stays parked.
     const onLast = sheet > DRIVE_OFF_SHEET - 0.03;
@@ -393,7 +403,7 @@ export function createEngineScene(
     const heading = sheet < ENGINE_FIRST_SHEET ? unwound * (1 - range(sheet, 0, 0.4)) * (1 - xray) : AWAY_ANGLE * range(leaving, 0, TURN_TIME);
     rig.rotation.y = heldTurn ?? heading;
     rig.position.set(carCentre.x + Math.sin(rig.rotation.y) * travelled, carCentre.y, carCentre.z + Math.cos(rig.rotation.y) * travelled);
-    car.setRoll(travelled / (WHEELS.radius * CAR_SCALE));
+    car.setRolled(travelled / CAR_SCALE);
 
     // A slow sway on the engine's opening sheet only
     const intoEngine = sheet - ENGINE_FIRST_SHEET;
@@ -426,6 +436,10 @@ export function createEngineScene(
     });
     collector.scale.setScalar(collectorHit ? 1.5 : 1);
     place(labels.front, 0, -0.1, 2.35, showLabels);
+    const waiting = car.state === 'loading' ? 'Rolling the car out…' : car.state === 'missing' ? 'The car is stuck in traffic. The engine came anyway.' : '';
+    if (labels.loading.textContent !== waiting) labels.loading.textContent = waiting;
+    scratch.copy(rig.position);
+    pin(labels.loading, waiting !== '' && depth < 0.5);
     for (const name of PART_NAMES) {
       const tag = PART_TAGS[name];
       place(labels.engineParts[name], tag.at[0], tag.at[1], tag.at[2], showLabels && tagShown(tag, sheet));
@@ -485,6 +499,11 @@ export function createEngineScene(
   boxUv(engine, 1);
   setHeaders(state.mode);
   lightStudio(renderer, scene);
+  // The car reflects a bright room of softboxes, made in code, rather than the dim studio the engine reflects: its
+  // clearcoat, glass and chrome pick up long highlights, as a car in a showroom does.
+  const room = new THREE.PMREMGenerator(renderer);
+  car.setEnvironment(room.fromScene(new RoomEnvironment(), 0.04).texture);
+  room.dispose();
   applyTheme();
   resize();
 
@@ -495,7 +514,6 @@ export function createEngineScene(
     applyTheme,
     firing,
     holdTurn: (angle) => void (heldTurn = angle),
-    openBonnet: car.setBonnet,
     get carGone() {
       return carGone;
     },

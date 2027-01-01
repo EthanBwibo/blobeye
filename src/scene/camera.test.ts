@@ -17,10 +17,13 @@ describe('cameraAt', () => {
   it('sits exactly on a key at its own scroll position', () => {
     for (const key of CAMERA_KEYS) expect(cameraAt(key.at).position).toEqual(key.position);
   });
-  it('shows the same view of the whole car at the start, the specs table and the drive-off', () => {
-    expect(cameraAt(SPECS_SHEET)).toEqual(cameraAt(0));
-    expect(cameraAt(DRIVE_OFF_SHEET)).toEqual(cameraAt(0));
-    expect(cameraAt(LAST_SHEET + 3)).toEqual(cameraAt(0));
+  it('shows the whole car from the same place at the start, the specs table and the drive-off, closest at the start', () => {
+    const { fov, ...start } = cameraAt(0);
+    for (const sheet of [SPECS_SHEET, DRIVE_OFF_SHEET, LAST_SHEET + 3]) {
+      const { fov: later, ...view } = cameraAt(sheet);
+      expect(view).toEqual(start);
+      expect(fov).toBeLessThan(later);
+    }
   });
   it('has a key on every sheet, in scroll order', () => {
     const at = CAMERA_KEYS.map((k) => k.at);

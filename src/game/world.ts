@@ -10,9 +10,7 @@
  * Part of the game's chunk: nothing here may be imported by the main page.
  */
 import * as THREE from 'three';
-import { WHEELS } from '../car/model';
-import { createCar } from '../scene/carScene';
-import { createGhost, createStageCar, type CarModel, type Ghost, type StageCar } from './carModel';
+import { createGhost, createStageCar, standInCar, standInGhost, type CarModel } from './carModel';
 import { onBoard, type CameraMode, type Place } from './chase';
 import type { CarState } from './handling';
 import { VERGE, branchParts, groundAt, roomAt, type Species } from './hazards';
@@ -827,21 +825,6 @@ const LAMPS = [
   [-2.15, -0.62, 0.83, -1],
 ] as const;
 
-/** The drawing's own car, for when the model could not be had: in the same frame and units, its wheels its own size. */
-function drawnCar(): StageCar {
-  const car = createCar();
-  return { group: car.group, setRolled: (distance) => car.setRoll(distance / WHEELS.radius), setSteer: car.setSteer, setAir: car.setAir, setLamps: () => undefined, applyTheme: car.applyTheme };
-}
-
-/** The drawing's own car again, see-through, for the ghost when the model could not be had. */
-function drawnGhost(opacity: number): Ghost {
-  const ghost = createCar();
-  ghost.setOpacity(opacity);
-  // Drawn after the car, so the car shows through it and not the other way round.
-  ghost.group.traverse((part) => void (part.renderOrder = 8));
-  return { group: ghost.group, applyTheme: ghost.applyTheme };
-}
-
 export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   const quality = options.quality ?? 'standard';
   const { mostDust, antialias, bloom, shadow: casts, shafts, reflection } = QUALITY[quality];
@@ -1303,16 +1286,16 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     split.add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.7, reach * 2).translate(0, 4.25, 0), mat.gold));
   }
 
-  // --- The car: the model of the STI (`carModel.ts`) at road size, or the drawing's if it could not be had
+  // --- The car: the model of the STI (`carModel.ts`) at road size, or a stand-in if it could not be had
   const model = options.car ?? null;
-  const car = model ? createStageCar(model) : drawnCar();
+  const car = model ? createStageCar(model) : standInCar();
   car.group.scale.setScalar(UNIT);
   // Turn to the heading first, then dip the nose, then lean.
   car.group.rotation.order = 'YXZ';
   scene.add(car.group);
 
   // The ghost: the same car again, see-through. It cannot be hit.
-  const ghost = model ? createGhost(model, GHOST_OPACITY) : drawnGhost(GHOST_OPACITY);
+  const ghost = model ? createGhost(model, GHOST_OPACITY) : standInGhost(GHOST_OPACITY);
   ghost.group.scale.setScalar(UNIT);
   ghost.group.rotation.order = 'YXZ';
   ghost.group.visible = false;
@@ -1335,7 +1318,7 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   scene.add(dust);
 
   // --- The sun and the sky's light, and the car's shadow from the sun, on the ground and on the car itself.
-  // Which of the car's parts cast it and take it is the car's to say (`carModel.ts`); the drawing's car casts none.
+  // Which of the car's parts cast it and take it is the car's to say (`carModel.ts`); the stand-in casts none.
   const sunlight = new THREE.DirectionalLight(0xffffff, 1);
   scene.add(sunlight, sunlight.target);
   if (casts) {

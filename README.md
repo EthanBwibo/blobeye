@@ -1,13 +1,15 @@
-# Blobeye
+# Hawkeye
 
 **Live: [blobeye.vercel.app](https://blobeye.vercel.app)**
+
+The site was called Blobeye until it moved on to the 2005 facelift. The address, the repository and the keys the game keeps on your device (`blobeye.*`) keep the old name, so the link still works and nobody loses their times.
 
 An interactive tribute to the Subaru Impreza WRX STI, drawn as a blueprint you can scroll through.
 Open up the car, turn the flat-four engine, rev it and hear why it rumbles, then drive it on a Safari Rally stage.
 
 ![The STI driving the Naivasha stage at dusk: low sun, haze and dust over the red murram road](docs/stage-dusk.gif)
 
-![The blue STI on a blueprint grid beside the title "Blobeye."](docs/screenshot-hero.png)
+![The blue Hawkeye STI on a blueprint grid beside the title "Hawkeye."](docs/screenshot-hero.png)
 
 > Unofficial fan project. Not affiliated with or endorsed by Subaru Corporation.
 
@@ -15,14 +17,14 @@ Open up the car, turn the flat-four engine, rev it and hear why it rumbles, then
 
 Ten sheets, on a laptop or a phone.
 
-- **The car.** A 3D model of the 2004 STI on the blueprint, with real finishes: clearcoat paint, grained trim and rubber, brushed steel and cast gold wheels. A switch on the first sheet swaps its face between the Blobeye and the 2005 Hawkeye facelift. An X-ray sheet peels the paint away to show the drivetrain.
+- **The car.** A detailed 3D model of a tuned Hawkeye STI (the 2005 facelift) on the blueprint, in clearcoat blue with gold wheels, lit by a studio. An X-ray sheet turns the body to its outlines to show the drivetrain, and the dive into the engine goes through the same X-ray.
 - **Scroll turns the drawing.** The engine chapter has five sheets and five camera angles: three-quarter, plan, front, underside, and one to play with.
 - **The firing order plays live.** Cylinders flash and glow 1-3-2-4 and exhaust pulses travel down the pipes to the collector. The turbo, intercooler, intake manifold and timing belt cover are drawn and named around the engine.
-- **Hold to rev.** The exhaust note is generated in the browser from the same model that drives the drawing.
+- **Hold to rev.** The engine is recordings of a real STI, played at the revs of the same model that drives the drawing.
 - **Unequal or equal headers.** Switch them and watch the pulses bunch up or even out, and hear the beat change.
 - **The rally years.** A timeline of Subaru's world rally titles and Safari Rally wins, every entry sourced in `docs/FACTS.md`.
-- **The numbers.** The 2004 car's Japanese and United States specs side by side.
-- **Drive it.** On the last sheet the car drives off the blueprint into a 3D gravel time trial, where it turns into a detailed model of a tuned Hawkeye STI. Three stages of about a minute each: Naivasha, Hell's Gate and Roysambu. Along the way there are fords, crests, bridges, a hairpin and animals on the road. You get a co-driver who calls the pace notes, split times, medals, a ghost of your best run, four cameras, and dawn, midday, dusk or night runs under a lit sky, with sun shafts, headlight beams and a reflection on the ford. The time of day is picked at random or chosen in the tools. Each stage has a top ten shared by everyone who drives it.
+- **The numbers.** The Hawkeye's Japanese and United States specs side by side.
+- **Drive it.** On the last sheet the car drives off the blueprint into a 3D gravel time trial, the same car it was on the sheets. Three stages of about a minute each: Naivasha, Hell's Gate and Roysambu. Along the way there are fords, crests, bridges, a hairpin and animals on the road. You get a co-driver who calls the pace notes, split times, medals, a ghost of your best run, four cameras, and dawn, midday, dusk or night runs under a lit sky, with sun shafts, headlight beams and a reflection on the ford. The time of day is picked at random or chosen in the tools. Each stage has a top ten shared by everyone who drives it.
 - **On a phone too.** Every sheet works upright on a phone. To drive, turn the phone sideways. You steer with an on-screen wheel, by tilting the phone, or with two arrow pads, and there are pedals and an optional handbrake. A gamepad works too.
 
 ![The engine sheet: the flat four drawn in blue ink beside the title "Flat four."](docs/screenshot-engine.png)
@@ -33,17 +35,17 @@ Ten sheets, on a laptop or a phone.
 
 ## How it was built
 
-- **A traced model.** The drawing's car is numbers, not a downloaded mesh. Its outlines (the roof line, the sills, the window line, the width along its length, the wheel arches) were traced point by point from two reference drawings, a side view and a top view. They are kept as curves in car units (the car is 100 long). `src/car/model.ts` reads them, and the scene builds the body from them. The tests check the traced points and the shape between them. The game's car is the one exception: a CC BY model (see the credits), fitted to the drawn car's wheelbase by `scripts/car-model.mjs`.
+- **One car, in one frame.** The car is a CC BY model (see the credits), put into the project's own frame by `scripts/car-model.mjs`: the car is 100 long, its axles where `src/car/model.ts` says they are. The engine, the X-ray's drivetrain and the stage's handling are all placed in that frame, so the same car sits on the sheets and drives the stage. The sheets used to draw a car built in code from traced outlines; the model replaced it.
 - **One engine model behind the drawing and the sound.** `src/engine/model.ts` holds the firing order, the piston positions, the header delays and the revs as pure functions. The drawing uses it to move the pistons and send pulses down the pipes. The sound follows the same revs and throttle, so what you see and what you hear stay in step.
 - **A live leaderboard.** Each stage's top ten is a Supabase table, `rally_times`, read and written over its REST API with the publishable key. The key may only read and insert. The database checks every row: the name, a possible time, and a replay whose length fits that time. The fastest run that has a replay comes back as the stage-record ghost. When the board can't be reached, the game falls back to times kept on the device. Names are checked against a small blocklist before they are sent. A GitHub Actions job reads one row a day so the free project doesn't pause.
 
 ## What was hard
 
-- **Making it look real without losing the drawing.** v1 was flat colour on purpose. v2 lights the stage with its own sky, grades each time of day, and adds glow, sun shafts and a reflection, all without a single image file: the ground's grain and the drawn car's finishes are made in code. The blueprint's ink lines and colour tokens stay, so the look is stylised-real rather than photographic.
+- **Making it look real without losing the drawing.** v1 was flat colour on purpose. v2 lights the stage with its own sky, grades each time of day, and adds glow, sun shafts and a reflection, all without a single image file: the ground's grain and the engine's finishes are made in code. The blueprint's ink lines and colour tokens stay, so the look is stylised-real rather than photographic.
 - **Holding the frame rate.** The first thing v2 did was measure: a perf overlay and a scripted benchmark in a fresh Chrome (`docs/perf/`). That showed the stage was bound by draw calls, not pixels. Joining the car's parts per material and per moving frame cut Naivasha from 394 draws to 108, which paid for the light. Quality levels and automatic resolution keep phones on a level they can hold.
 - **A stall nobody could see in the code.** Every first run hitched once, for up to half a second. It turned out to be Chrome building graphics pipelines the first time the pace-note panel's glow was drawn. The fix paints the stage's notes once, hidden, during the countdown, and builds every shader before the first frame.
-- **A real engine from a handful of free recordings.** No free recording holds an EJ steady at each speed, the way a racing game's engine is usually built. So `scripts/sounds.mjs` finds the engine's speed through each slice of free revs from the spacing of its harmonics, plays the slice faster where the engine slowed and slower where it sped up until the pitch holds still, and loops it where it joins itself best. Five loops, from a real STI's idle to 4,300 rpm, are cross-faded by the revs, after the recorded start: crank, catch and settle. The tyres are placed where the wheels are, as the camera hears them.
-- **Facts.** Every claim on the page has a source in `docs/FACTS.md`, and anything drawn by eye is listed as illustrative. Writing that file corrected the Blobeye's own years.
+- **A real engine from a handful of free recordings.** No free recording holds an EJ steady at each speed, the way a racing game's engine is usually built. So `scripts/sounds.mjs` finds the engine's speed through each slice of free revs from the spacing of its harmonics, plays the slice faster where the engine slowed and slower where it sped up until the pitch holds still, evens out the swell of each rev, and loops it where it joins itself best. Six loops, from a real STI's idle to 6,300 rpm, are cross-faded by the revs and played in stretches that never reach a loop's own join, after the recorded start: crank, catch and settle. The tyres are placed where the wheels are, as the camera hears them.
+- **Facts.** Every claim on the page has a source in `docs/FACTS.md`, and anything drawn by eye is listed as illustrative. Writing that file corrected the earlier face's own years.
 
 ## Run it
 
@@ -95,10 +97,10 @@ Code is MIT licensed. See [LICENSE](LICENSE). Subaru, Impreza, WRX and STI are t
 - The favicon, touch icon (`public/apple-touch-icon.png`, drawn from `favicon.svg`), share image, screenshots and demo clips are this project's own, under the same MIT licence.
 - Studio lighting: [Studio Small 08](https://polyhaven.com/a/studio_small_08) by Sergej Majboroda, from Poly Haven, CC0 (`public/hdri/`).
 - Type: Barlow, Barlow Condensed and IBM Plex Mono, under the SIL Open Font License 1.1, served from the site through the `@fontsource` packages.
-- The game's car: This work is based on "Subaru Impreza WRX STi 2004 Custom" (https://sketchfab.com/3d-models/subaru-impreza-wrx-sti-2004-custom-08296bc950364621b6174a3078bb19e0) by Mac CGI (https://sketchfab.com/MACCGI) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Moved, scaled, joined and recoloured for the game by `scripts/car-model.mjs`; the licence and the changes are in `public/car/LICENSE.txt`.
-- The drawing's car, the engine and the stages are drawn in code: no other third-party models.
+- The car, on the sheets and in the game: This work is based on "Subaru Impreza WRX STi 2004 Custom" (https://sketchfab.com/3d-models/subaru-impreza-wrx-sti-2004-custom-08296bc950364621b6174a3078bb19e0) by Mac CGI (https://sketchfab.com/MACCGI) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Moved, scaled, joined and recoloured by `scripts/car-model.mjs`; the licence and the changes are in `public/car/LICENSE.txt`.
+- The engine and the stages are drawn in code: no other third-party models.
 - Sound, from [freesound.org](https://freesound.org), trimmed, looped and filtered (`public/sound/CREDITS.md` has each file and what was cut):
   - [Subaru Impreza STI idling](https://freesound.org/people/MilanKovanda/sounds/625702/) by MilanKovanda, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
   - [inside car 90 km asphalt 190710_0056.wav](https://freesound.org/people/klankbeeld/sounds/612011/) by [klankbeeld](https://freesound.org/people/klankbeeld/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
   - CC0, credited anyway: [subaru impreza start up-idle-launch limiter.wav](https://freesound.org/people/t33kno/sounds/369797/) by t33kno, [WRX - Exhaust sounds](https://freesound.org/people/ulose2piranha/sounds/273334/) by ulose2piranha, [Car driving at fast speed on dirt road](https://freesound.org/people/felix.blume/sounds/685233/) by felix.blume, [Car_Drive_Splash_02.wav](https://freesound.org/people/BenDrain/sounds/487826/) by BenDrain, [auto car or van stop brake skid gravel short.flac](https://freesound.org/people/kyles/sounds/637161/) by kyles and [Wind Whipping By.wav](https://freesound.org/people/FunWithSound/sounds/361487/) by FunWithSound.
-- No official logos or brand artwork. The number plates carry made-up words.
+- No official logos or brand artwork. The share card's number plate carries a made-up word.

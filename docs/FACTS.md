@@ -66,33 +66,38 @@ Weak points:
 
 The page gives year, event and driver only. It names no car for the Safari wins: see "Unverified" below.
 
-### 2004 WRX STI specs (sheet 9)
+### Hawkeye WRX STI specs (sheet 9)
 
-Japan is the sedan built from June 2004 to May 2005 (model code GH-GDB). Export is the United States 2004 model year.
+Japan is the sedan built from June 2005 to May 2006 (model code GH-GDB), the first year of the Hawkeye face. Export is the United States 2006 model year, its first year there.
 Figures are shown in the units each source publishes, with no conversions.
 
 | Claim | Source |
 | --- | --- |
-| Japan: 1,994 cc | [carsensor.net: Impreza STI catalogue, June 2004 to May 2005](https://www.carsensor.net/catalog/subaru/impreza_sti/F002/M005G001/) |
-| Japan: 280 PS | [carsensor.net: Impreza STI catalogue, June 2004 to May 2005](https://www.carsensor.net/catalog/subaru/impreza_sti/F002/M005G001/) |
-| Japan: 412 N·m (42 kg·m) at 4,400 rpm | [carsensor.net: Impreza STI catalogue, June 2004 to May 2005](https://www.carsensor.net/catalog/subaru/impreza_sti/F002/M005G001/) |
-| Japan: vehicle weight 1,460 kg | [carsensor.net: Impreza STI catalogue, June 2004 to May 2005](https://www.carsensor.net/catalog/subaru/impreza_sti/F002/M005G001/) |
-| Japan: 6-speed manual | [carsensor.net: Impreza STI catalogue, June 2004 to May 2005](https://www.carsensor.net/catalog/subaru/impreza_sti/F002/M005G001/) |
+| Japan: 1,994 cc, engine type EJ20 | [carsensor.net: Impreza STI catalogue, June 2005 to May 2006](https://www.carsensor.net/catalog/subaru/impreza_sti/F002/M006G001/) |
+| Japan: 280 PS | [carsensor.net: Impreza STI catalogue, June 2005 to May 2006](https://www.carsensor.net/catalog/subaru/impreza_sti/F002/M006G001/) |
+| Japan: maximum torque raised to 422 N·m (43.0 kg·m) | [Subaru press release, 2005-06-16 (PDF)](https://www.subaru.co.jp/news/archives/05_04_06/05_06_16.pdf), pages 1 and 3 |
+| Japan: 422 N·m (43 kg·m) at 4,400 rpm | [carsensor.net: Impreza STI catalogue, June 2005 to May 2006](https://www.carsensor.net/catalog/subaru/impreza_sti/F002/M006G001/) ("422（43）/4400") |
+| Japan: vehicle weight 1,460 kg | [carsensor.net: Impreza STI catalogue, June 2005 to May 2006](https://www.carsensor.net/catalog/subaru/impreza_sti/F002/M006G001/) |
+| Japan: 6-speed manual | [carsensor.net](https://www.carsensor.net/catalog/subaru/impreza_sti/F002/M006G001/); the [Subaru press release](https://www.subaru.co.jp/news/archives/05_04_06/05_06_16.pdf), page 3, describes the STI's 6-speed manual's new synchros |
 | Japan: the STI's 2.0 litre engine is labelled EJ207 and is turbocharged | [Wikipedia: Subaru Impreza (second generation)](https://en.wikipedia.org/wiki/Subaru_Impreza_(second_generation)) |
-| United States: EJ257, 2,457 cc, horizontally opposed four cylinder, intercooled turbo | [oakos.com: 2004 STI specifications](https://oakos.com/wrx/2004stispecs.htm) |
-| United States: 300 hp at 6,000 rpm | [oakos.com: 2004 STI specifications](https://oakos.com/wrx/2004stispecs.htm) |
-| United States: 300 lb-ft at 4,000 rpm | [oakos.com: 2004 STI specifications](https://oakos.com/wrx/2004stispecs.htm) |
-| United States: weight 3,263 lb (listed as "Weight, Total (MT)") | [oakos.com: 2004 STI specifications](https://oakos.com/wrx/2004stispecs.htm) |
-| United States: six forward gears, manual | [oakos.com: 2004 STI specifications](https://oakos.com/wrx/2004stispecs.htm) |
-| The US STI got the 2.5 litre EJ257 instead of the EJ207, and its only gearbox is a 6-speed manual | [Wikipedia: Subaru Impreza (second generation)](https://en.wikipedia.org/wiki/Subaru_Impreza_(second_generation)) |
+| United States: 2.5-liter DOHC intercooled, turbocharged 16-valve horizontally opposed four | [Subaru of America, 2006 Impreza brochure](https://www.auto-brochures.com/makes/Subaru/Impreza/Subaru_US%20Impreza_2006.pdf), specifications |
+| United States: 300 hp @ 6,000 rpm | [Subaru of America, 2006 Impreza brochure](https://www.auto-brochures.com/makes/Subaru/Impreza/Subaru_US%20Impreza_2006.pdf), specifications |
+| United States: 300 lb-ft @ 4,000 rpm | [Subaru of America, 2006 Impreza brochure](https://www.auto-brochures.com/makes/Subaru/Impreza/Subaru_US%20Impreza_2006.pdf), specifications |
+| United States: curb weight 3,351 lbs. (the manual column) | [Subaru of America, 2006 Impreza brochure](https://www.auto-brochures.com/makes/Subaru/Impreza/Subaru_US%20Impreza_2006.pdf), specifications |
+| United States: 6-speed manual | [Subaru of America, 2006 Impreza brochure](https://www.auto-brochures.com/makes/Subaru/Impreza/Subaru_US%20Impreza_2006.pdf), specifications |
+| The US STI's engine is the EJ257 | [Wikipedia: Subaru Impreza (second generation)](https://en.wikipedia.org/wiki/Subaru_Impreza_(second_generation)) |
+| United States, 2006: DCCD with manual and automatic modes, a mechanical limited-slip in the centre differential, a normal split of 41% front and 59% rear, a helical limited-slip front differential and a mechanical limited-slip rear (sheet 2) | [Subaru of America, 2006 Impreza brochure](https://www.auto-brochures.com/makes/Subaru/Impreza/Subaru_US%20Impreza_2006.pdf), specifications |
+| Japan, June 2005: the centre differential gained a torque-sensing mechanical limited-slip, and the base split became 41:59 | [Subaru press release, 2005-06-16 (PDF)](https://www.subaru.co.jp/news/archives/05_04_06/05_06_16.pdf), page 4 |
 
 Weak points, in case a better source turns up:
 
-- The Japanese catalogue page labels the grade "2.0 WRX 4WD" inside its Impreza STI catalogue and gives the engine type as "EJ20". It gives no rpm for the power figure, so the page shows none.
-- The United States figures rest on one page from a parts retailer, not on Subaru. No Subaru press sheet or magazine test could be fetched to back it up.
-- The US weight is that page's "total" weight. It does not call it kerb weight, so the page says only "Weight".
+- The Japanese catalogue page labels the grade "2.0 WRX 4WD" inside its Impreza STI catalogue and gives the engine type as "EJ20". It gives no rpm for the power figure, so the page shows none. Subaru's own release gives the torque but not the power, weight or displacement.
+- The brochure gives the US displacement as "2.5-liter", so the page says 2.5 litres rather than a figure in cc.
+- The 2007 US model year is left off the table: no 2007 Subaru sheet was read.
 
-### The two fronts: Blobeye and Hawkeye (sheet 1 toggle)
+The 2004 figures the sheet showed before issue #112 (Japan June 2004 to May 2005: 1,994 cc, 280 PS, 412 N·m at 4,400 rpm, 1,460 kg; US 2004: 2,457 cc, 300 hp at 6,000 rpm, 300 lb-ft at 4,000 rpm, 3,263 lb) were sourced from the [carsensor.net 2004 catalogue](https://www.carsensor.net/catalog/subaru/impreza_sti/F002/M005G001/) and [oakos.com](https://oakos.com/wrx/2004stispecs.htm); they are no longer on the page.
+
+### The two fronts: Blobeye and Hawkeye (sheet 1)
 
 The GD sedan had three faces: the round-lamped original, then two facelifts. Enthusiasts call the facelifts Blobeye and Hawkeye. The nicknames are fan usage, recorded by Wikipedia without a source. Japan dates the changes by when each went on sale. The United States dates them by model year.
 
@@ -110,24 +115,21 @@ The GD sedan had three faces: the round-lamped original, then two facelifts. Ent
 | United States: the 2006 WRX has "a three-section mesh-type grille"; the US STI got the same facelift as Japan's | [Wikipedia: Subaru Impreza (second generation)](https://en.wikipedia.org/wiki/Subaru_Impreza_(second_generation)) |
 | United States: the next generation came for the 2008 model year, so the Hawkeye is the 2006 and 2007 model years; the next WRX STI debuted in October 2007 | [Wikipedia: Subaru Impreza (third generation)](https://en.wikipedia.org/wiki/Subaru_Impreza_(third_generation)) |
 
-So the Blobeye is Japan, November 2002 to June 2005, and the United States 2004 and 2005 model years. The Hawkeye is Japan from June 2005, and the United States 2006 and 2007 model years.
+So the Blobeye is Japan, November 2002 to June 2005, and the United States 2004 and 2005 model years. The Hawkeye is Japan from June 2005, and the United States 2006 and 2007 model years. Since issue #112 the site shows only the Hawkeye. Sheet 1 says: the face from June 2005, sharper headlamps, a grille Subaru styled on an aircraft's wings, and that the name is the fans'.
 
 Weak points:
 
 - The nicknames, the United States model years and the three-section grille rest on Wikipedia, with no footnote on those sentences. Subaru's 2006 US brochure says only that the skin changed.
-- Neither Subaru release says how the Blobeye's grille, lamps or bumper were shaped in numbers: the drawing of each front is illustrative (below).
-- Fog lamps: neither release says which markets' STIs had them with the new bumper, so the Hawkeye front draws the side grilles and no fog lamps.
 
 ## Illustrative (labelled as simplified on the page)
 
-- **Which bank has the longer run.** The model gives cylinders 2 and 4 the longer pipes. A Subaru cylinder-head specialist ([Crawford Performance](https://crawfordperformance.com/blogs/news/unequal-length-headers-pros-cons)) says the same for the factory header, and a forum post agrees, but no Subaru document does. That is the US EJ257's layout: Japan's 2004 car had equal-length headers, which is the drawing's Equal setting. The page names no bank.
+- **Which bank has the longer run.** The model gives cylinders 2 and 4 the longer pipes. A Subaru cylinder-head specialist ([Crawford Performance](https://crawfordperformance.com/blogs/news/unequal-length-headers-pros-cons)) says the same for the factory header, and a forum post agrees, but no Subaru document does. That is the US EJ257's layout: Japan's STI had equal-length headers from November 2002, which is the drawing's Equal setting. The page names no bank.
 - **Pulse delays.** `PULSE_DELAY` in `src/engine/model.ts` (60° vs 150°) is exaggerated so the effect is easy to see and hear. Real differences are smaller and change with revs.
 - **Pipe routing and engine proportions.** Drawn for clarity, not to scale.
 - **The drivetrain on the X-ray sheet.** `src/car/drivetrain.ts` places and sizes the engine, gearbox, centre differential, prop shaft and front and rear differentials so each reads on the drawing. Nothing is measured. What the differentials are and why the layout is called symmetrical are now sourced above. The positions and sizes are still drawn for clarity.
-- **Sound.** Synthesised from the model, not sampled from a car.
-- **The Hawkeye front.** `HAWKEYE` in `src/car/model.ts` is drawn by eye from period photographs, not traced from a dimensioned drawing as the Blobeye was. What it shows is sourced above: a three-part grille of stainless mesh (a middle section and two wings), sharper headlamps with a round low beam, and an STI bumper with a side grille at each corner. The proportions are guessed. The bonnet's new character line and lower scoop opening are not drawn: the bonnet is shared by both fronts.
+- **Sound.** Recorded from real Subarus (`public/sound/CREDITS.md`), an STI and a WRX among them, cut into loops and played at the model's revs. Off the throttle it is a filter, not a recording. The Equal header setting is a sketch: every recording has the burble.
 - **The turbo, intercooler, intake manifold and timing belt cover** (`src/scene/engineParts.ts`). That the intercooler is on top under the scoop, the cam timing gears (so the belt cover) at the front, and the turbo on the right under the intercooler's inlet are sourced above. Everything else is drawn for clarity: the manifold's place on top between the banks (no source read says where it sits), the turbo's exact place (behind the right bank), every shape and size, the four runners, the pipes between turbo, intercooler and manifold, the pulleys and the belt's path. The exhaust's way to the turbo is not drawn, as the headers' collector moves with the header switch.
-- **The game's car.** A third-party model of a 2004 STI as its author tuned it (`public/car/`): the rear wing, the wheels, the ride height, the bodywork and the Hawkeye front are his, not a stock car's, and nothing on the page states a fact from it. Its size is set by the drawn car's: the model is scaled so its axles sit where the drawing's do.
+- **The car.** A third-party model of an STI as its author tuned it (`public/car/`), on every sheet and on the stage: the rear wing, the wheels, the ride height and the bodywork are his, not a stock car's, and nothing on the page states a fact from it. Its face is the Hawkeye's. Its size is set by the project's frame: the model is scaled so its axles sit on `WHEELS` (`src/car/model.ts`).
 
 ## Unverified: do not publish yet
 
@@ -137,7 +139,7 @@ Weak points:
 - The headers and turbo of UK, European and Australian STIs of this era (probably single-scroll, but only seller listings and forums say so).
 - How much longer the long pipes are on the US car. No factory lengths are published.
 - When, or whether, the Japanese GD's rear differential changed to a Torsen.
-- Kerb weight for the United States car, and the rpm of the Japanese power figure.
+- The rpm of the Japanese power figure.
 - Specs for other export markets (Europe, United Kingdom, Australia), and every dimension.
 
 ## Known wrong
