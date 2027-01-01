@@ -29,8 +29,9 @@ export type Sign =
   | { kind: 'rocks' | 'branch'; side: Corner['turn']; caution: Caution };
 
 export interface Note {
-  /** Where the thing it warns of begins, as a distance along the road. */
+  /** Where the thing it warns of begins and ends, as distances along the road. */
   at: number;
+  to: number;
   /** The call as it is written down. */
   text: string;
   /** The call as the co-driver says it. */
@@ -53,10 +54,11 @@ export const HAIRPIN_CALL = 'Hairpin, handbrake!';
 
 /** The note for a corner: "Left 4, tightens", said as "Left four, tightens". */
 export function cornerNote(c: Corner): Note {
-  if (c.hairpin) return { at: c.from, text: HAIRPIN_CALL, say: HAIRPIN_CALL, sign: { kind: 'corner', turn: c.turn, grade: 1, change: null, caution: 3, hairpin: true } };
+  if (c.hairpin) return { at: c.from, to: c.to, text: HAIRPIN_CALL, say: HAIRPIN_CALL, sign: { kind: 'corner', turn: c.turn, grade: 1, change: null, caution: 3, hairpin: true } };
   const tail = c.change ? `, ${c.change}` : '';
   return {
     at: c.from,
+    to: c.to,
     text: `${c.turn} ${c.grade}${tail}`,
     say: `${c.turn} ${NUMBERS[c.grade] ?? c.grade}${tail}`,
     sign: { kind: 'corner', turn: c.turn, grade: c.grade, change: c.change, caution: cornerCaution(c.grade, c.change) },
@@ -64,9 +66,12 @@ export function cornerNote(c: Corner): Note {
 }
 
 export const NOTES = {
-  /** A call goes up this many metres before what it warns of, and stays this far into it. */
-  lead: 85,
+  /** A call goes up this many metres before what it warns of, and stays this far into it. At most `most` are up at once. */
+  ahead: 160,
   hold: 12,
+  most: 3,
+  /** Rocks closer together than this, in metres, are one field. */
+  field: 85,
   /** The road's bend is read every `step` metres, across a stretch `window` metres long. */
   step: 5,
   window: 20,
@@ -131,12 +136,12 @@ export function corners(stage: Stage): Corner[] {
   return found;
 }
 
-/** Rocks lying close together are one field, and get one call. A gap longer than `NOTES.lead` starts another. */
+/** Rocks lying close together are one field, and get one call. A gap longer than `NOTES.field` starts another. */
 export function rockFields(rocks: readonly Rock[]): Rock[][] {
   const fields: Rock[][] = [];
   for (const rock of [...rocks].sort((a, b) => a.along - b.along)) {
     const last = fields[fields.length - 1];
-    if (last && rock.along - last[last.length - 1]!.along < NOTES.lead) last.push(rock);
+    if (last && rock.along - last[last.length - 1]!.along < NOTES.field) last.push(rock);
     else fields.push([rock]);
   }
   return fields;
@@ -159,29 +164,32 @@ export function paceNotes(stage: Stage): Note[] {
   for (const rocks of rockFields(stage.hazards.rocks)) {
     const lean = rocks.reduce((sum, rock) => sum + rock.across, 0);
     const at = Math.min(...rocks.map((rock) => rock.along - rock.r));
+    const to = Math.max(...rocks.map((rock) => rock.along + rock.r));
     const right = lean > 0;
     if (onStage(at)) {
       notes.push({
         at,
+        to,
         text: right ? 'Rocks on the right, keep left' : 'Rocks on the left, keep right',
         say: right ? 'Rocks, keep left' : 'Rocks, keep right',
         sign: { kind: 'rocks', side: right ? 'Right' : 'Left', caution: 2 },
       });
     }
   }
-  if (onStage(water.from)) notes.push({ at: water.from, text: 'Water!', say: 'Water!', sign: { kind: 'water', caution: 1 } });
-  if (onStage(bridge.from)) notes.push({ at: bridge.from - bridge.taper, text: 'Narrow bridge', say: 'Narrow bridge', sign: { kind: 'bridge', caution: 2 } });
-  if (zebra.count && onStage(zebra.at)) notes.push({ at: zebra.at - 4, text: 'Caution, zebra!', say: 'Zebra!', sign: { kind: 'animals', animal: 'zebra', caution: 3 } });
+  if (onStage(water.from)) notes.push({ at: water.from, to: water.to, text: 'Water!', say: 'Water!', sign: { kind: 'water', caution: 1 } });
+  if (onStage(bridge.from)) notes.push({ at: bridge.from - bridge.taper, to: bridge.to, text: 'Narrow bridge', say: 'Narrow bridge', sign: { kind: 'bridge', caution: 2 } });
+  if (zebra.count && onStage(zebra.at)) notes.push({ at: zebra.at - 4, to: zebra.at, text: 'Caution, zebra!', say: 'Zebra!', sign: { kind: 'animals', animal: 'zebra', caution: 3 } });
   for (const patch of stage.hazards.patches ?? []) {
     if (!onStage(patch.from)) continue;
     const call = PATCH_CALLS[patch.kind];
-    notes.push({ at: patch.from, text: call.text, say: call.say, sign: patch.kind === 'splash' ? { kind: 'water', caution: call.caution } : { kind: patch.kind, caution: call.caution } });
+    notes.push({ at: patch.from, to: patch.to, text: call.text, say: call.say, sign: patch.kind === 'splash' ? { kind: 'water', caution: call.caution } : { kind: patch.kind, caution: call.caution } });
   }
   for (const branch of stage.hazards.branches ?? []) {
     if (!onStage(branch.along)) continue;
     const right = branch.side > 0;
     notes.push({
       at: branch.along,
+      to: branch.along,
       text: right ? 'Branch on the right, keep left' : 'Branch on the left, keep right',
       say: right ? 'Branch, keep left' : 'Branch, keep right',
       sign: { kind: 'branch', side: right ? 'Right' : 'Left', caution: 2 },
@@ -190,30 +198,47 @@ export function paceNotes(stage: Stage): Note[] {
   for (const group of stage.hazards.animals ?? []) {
     if (!onStage(group.at)) continue;
     // Flamingos keep to the water beside the road: nothing to call.
-    if (group.kind === 'giraffe') notes.push({ at: group.at - 4, text: 'Caution, giraffe!', say: 'Giraffe crossing!', sign: { kind: 'animals', animal: 'giraffe', caution: 3 } });
-    if (group.kind === 'warthog') notes.push({ at: group.at - 4, text: 'Warthogs!', say: 'Warthogs, caution!', sign: { kind: 'animals', animal: 'warthog', caution: 2 } });
+    if (group.kind === 'giraffe') notes.push({ at: group.at - 4, to: group.at, text: 'Caution, giraffe!', say: 'Giraffe crossing!', sign: { kind: 'animals', animal: 'giraffe', caution: 3 } });
+    if (group.kind === 'warthog') notes.push({ at: group.at - 4, to: group.at, text: 'Warthogs!', say: 'Warthogs, caution!', sign: { kind: 'animals', animal: 'warthog', caution: 2 } });
     if (group.kind === 'ostrich') {
       const right = group.side > 0;
-      notes.push({ at: group.at, text: right ? 'Ostrich on the right' : 'Ostrich on the left', say: right ? 'Ostrich right!' : 'Ostrich left!', sign: { kind: 'animals', animal: 'ostrich', caution: 1 } });
+      notes.push({ at: group.at, to: group.at, text: right ? 'Ostrich on the right' : 'Ostrich on the left', say: right ? 'Ostrich right!' : 'Ostrich left!', sign: { kind: 'animals', animal: 'ostrich', caution: 1 } });
     }
   }
-  for (const crest of crests) if (crest.height > 0 && onStage(crest.at)) notes.push({ at: crest.at - crest.reach, text: 'Crest, keep it flat', say: 'Over crest', sign: { kind: 'crest', caution: 1 } });
+  for (const crest of crests) if (crest.height > 0 && onStage(crest.at)) notes.push({ at: crest.at - crest.reach, to: crest.at, text: 'Crest, keep it flat', say: 'Over crest', sign: { kind: 'crest', caution: 1 } });
   return notes.sort((a, b) => a.at - b.at);
 }
 
-/**
- * The call to show at a distance along the road: the next thing coming, once it is close, and what
- * follows it if that is close too. Null on a quiet stretch.
- */
-export function callAt(notes: readonly Note[], progress: number): { now: string; then: string | null } | null {
-  const shown = shownAt(notes, progress);
-  return shown && { now: notes[shown.now]!.text, then: shown.then === null ? null : notes[shown.then]!.text };
+/** How one call leads to the next: straight into it, just after it, or this many metres on, to the nearest ten. */
+export type Link = 'into' | 'and' | number;
+
+/** Less road than this, in metres, between the end of one call and the start of the next is "into"; less than `and` is "and". */
+export const LINKS = { into: 15, and: 40 } as const;
+
+export function linkBetween(from: Pick<Note, 'to'>, next: Pick<Note, 'at'>): Link {
+  const gap = next.at - from.to;
+  if (gap < LINKS.into) return 'into';
+  if (gap < LINKS.and) return 'and';
+  return Math.round(gap / 10) * 10;
 }
 
-/** The same as `callAt`, as places in `notes`, for drawing their icons. */
-export function shownAt(notes: readonly Pick<Note, 'at'>[], progress: number): { now: number; then: number | null } | null {
-  const i = notes.findIndex((note) => progress < note.at + NOTES.hold);
-  const near = (note: Pick<Note, 'at'> | undefined) => note !== undefined && progress >= note.at - NOTES.lead;
-  if (i < 0 || !near(notes[i])) return null;
-  return { now: i, then: near(notes[i + 1]) ? i + 1 : null };
+/** One call on the screen: its place in the notes, and how it leads to the one after it on the screen, if there is one. */
+export interface Shown {
+  index: number;
+  link: Link | null;
+}
+
+/**
+ * The calls to show at a distance along the road: each thing coming within `NOTES.ahead` of the car, and
+ * one just passed until the car is `NOTES.hold` into it, up to `NOTES.most` of them. Empty on a quiet stretch.
+ */
+export function stripAt(notes: readonly Pick<Note, 'at' | 'to'>[], progress: number): Shown[] {
+  const first = notes.findIndex((note) => progress < note.at + NOTES.hold);
+  if (first < 0 || notes[first]!.at - progress > NOTES.ahead) return [];
+  const shown: Shown[] = [{ index: first, link: null }];
+  for (let i = first + 1; i < notes.length && shown.length < NOTES.most && notes[i]!.at - progress <= NOTES.ahead; i++) {
+    shown[shown.length - 1]!.link = linkBetween(notes[i - 1]!, notes[i]!);
+    shown.push({ index: i, link: null });
+  }
+  return shown;
 }
