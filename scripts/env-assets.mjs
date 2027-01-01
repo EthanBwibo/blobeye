@@ -3,7 +3,10 @@
  * Builds the Safari stage's scenery, `public/env/`, from the free assets as downloaded (the downloads are not
  * in the repo; each folder holds a LICENSE.txt, and `public/env/CREDITS.md` lists them all):
  *
- *   node scripts/env-assets.mjs <folder holding textures/, sky/, rocks/, plants/ and sketchfab/>
+ *   node scripts/env-assets.mjs <folder holding textures/, sky/, rocks/, plants/, sketchfab/ and sketchfab-race/> [only]
+ *
+ * `only`, a list split by commas, rebuilds just those: `ground`, `sky`, `models`, `animals`, `props`, or single
+ * models, animals and props by name (`acacia`, `zebra`, `flag`). What else `env.json` says is kept as it was.
  *
  * What it writes, and what it does to each:
  * - `ground/<surface>-<size>-{diff,nr}.webp`: the ground's maps, tiled by the stage by where each point is.
@@ -24,7 +27,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { clearNodeTransform, dedup, flatten, getBounds, joinPrimitives, mergeDocuments, meshopt, prune, simplify, simplifyPrimitive, textureCompress, transformMesh, weld } from '@gltf-transform/functions';
+import { clearNodeTransform, dedup, flatten, getBounds, joinPrimitives, mergeDocuments, meshopt, metalRough, prune, resample, simplify, simplifyPrimitive, textureCompress, transformMesh, weld } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 
@@ -35,7 +38,10 @@ if (!source) throw new Error('Usage: node scripts/env-assets.mjs <folder holding
 for (const dir of ['', 'ground', 'sky']) mkdirSync(join(OUT, dir), { recursive: true });
 
 /** What is written to `env.json`. */
-const manifest = { surfaces: {}, skies: {}, models: {} };
+const only = process.argv[3]?.split(',') ?? null;
+/** Whether to build a thing, by its own name or its section's. */
+const wanted = (name, section = name) => !only || only.includes(name) || only.includes(section);
+const manifest = only ? JSON.parse(readFileSync(join(OUT, 'env.json'), 'utf8')) : { surfaces: {}, skies: {}, models: {} };
 
 // --- The ground
 
@@ -55,6 +61,7 @@ const linear = (v) => {
 };
 
 for (const [surface, asset] of Object.entries(SURFACES)) {
+  if (!wanted('ground')) break;
   const dir = join(source, 'textures', asset, '2k');
   const file = (map) => join(dir, `${asset}_${map}_2k.jpg`);
   for (const size of SIZES) {
@@ -165,6 +172,7 @@ const wayTo = (u, v) => {
 };
 
 for (const [light, asset] of Object.entries(SKIES)) {
+  if (!wanted('sky')) break;
   const sky = readHdr(join(source, 'sky', asset, `${asset}_2k.hdr`));
   // The sun (the moon at night): the brightest pixel, and the mean over the sky above the horizon without it.
   let brightest = 0;
@@ -220,6 +228,9 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
  */
 const MODELS = {
   acacia: { file: 'sketchfab/acacia-umbrella/model/scene.gltf', size: 'height', sink: 0.01, keep: 0.28, parts: 'all' },
+  // Two more kinds of thorn tree, mixed in among the umbrella thorns: a whistling thorn, and a taller acacia of leafy cards.
+  thorn: { file: 'sketchfab/whistling_thorn_savannah_acacia/model/scene.gltf', size: 'height', sink: 0.01, keep: 0.42, parts: 'all' },
+  acaciaTall: { file: 'sketchfab/acacia_tree/model/scene.gltf', size: 'height', sink: 0.01, keep: 1, parts: 'all', cut: true },
   rocks: {
     file: [
       ['rock_07', 'rocks/rock_07/rock_07_1k.gltf', 0.03],
@@ -238,8 +249,9 @@ const MODELS = {
 const triangles = (doc) => doc.getRoot().listMeshes().reduce((sum, mesh) => sum + mesh.listPrimitives().reduce((s, p) => s + (p.getIndices()?.getCount() ?? 0) / 3, 0), 0);
 
 /** Bake every node's place into its mesh, so each part's corners are in the model's world. */
-function bake(doc) {
-  flatten(doc);
+async function bake(doc) {
+  // Every mesh's node made a child of the scene, its parents' places folded into its own.
+  await doc.transform(flatten());
   for (const node of doc.getRoot().listNodes()) {
     if (!node.getMesh()) continue;
     const world = node.getWorldMatrix();
@@ -370,13 +382,14 @@ async function means(doc) {
 }
 
 for (const [name, spec] of Object.entries(MODELS)) {
+  if (!wanted(name, 'models')) continue;
   const files = Array.isArray(spec.file) ? spec.file : [[name, spec.file, spec.keep]];
   const doc = await io.read(join(source, files[0][1]));
   // Several files become one: the rest are merged in, each its own part.
   const partKeep = new Map();
   for (const [i, [part, file, keep]] of files.entries()) {
     const from = i === 0 ? doc : await io.read(join(source, file));
-    bake(from);
+    await bake(from);
     const nodes = from.getRoot().listNodes().filter((n) => n.getMesh());
     if (Array.isArray(spec.file)) {
       for (const n of nodes) n.setName(part);
@@ -464,6 +477,8 @@ for (const [name, spec] of Object.entries(MODELS)) {
     parts.grass = { height: 1, radius: 0.35 };
   }
   if (spec.alpha) await withAlpha(doc, spec.alpha, spec.grey);
+  // Their own cut-outs, drawn with an edge and no blending.
+  if (spec.cut) for (const material of doc.getRoot().listMaterials()) if (material.getAlphaMode() !== 'OPAQUE') material.setAlphaMode('MASK').setAlphaCutoff(0.5);
   if (spec.oneShape) {
     // Pieces of one look, as one shape: one draw.
     const meshes = doc.getRoot().listMeshes();
@@ -508,43 +523,123 @@ for (const [name, spec] of Object.entries(MODELS)) {
   console.log(`model ${name}: ${before} triangles to ${after}, parts ${Object.keys(parts).join(', ')}`);
 }
 
-// --- The animals, where their models have been downloaded (none yet: the stage draws its own until they are)
+// --- The animals and the race furniture
 
 /**
- * Each animal kind the game has (`hazards.ts`): the folder its Sketchfab download is unzipped into (beside its
- * licence), its height on the ground in metres, as the stage's own boxes are, and how far to turn it, in degrees
- * about the upright, so it faces +x as the game's animals do. Rigged models keep their bones and movements: they
- * are only sized, turned and squeezed, not simplified.
+ * Each animal the stage shows (`FAUNA` in `envAssets.ts`): its download, the share of its triangles kept, how far
+ * to turn it about the upright so it faces +x as the game's animals do (degrees), and the movements kept by name
+ * (all, when left out). Nothing is sized here: the game stands each on the ground at its own height, measured
+ * in the pose it is drawn in, as a skinned model's corners are not where its file says until its bones move them.
+ * Still models are welded into one piece for each look, so each is a draw or two; rigged ones keep their bones.
  */
 const ANIMALS = {
-  zebra: { folder: 'sketchfab/zebra', height: 1.9, turn: 0 },
-  giraffe: { folder: 'sketchfab/giraffe', height: 4.6, turn: 0 },
-  warthog: { folder: 'sketchfab/warthog', height: 0.85, turn: 0 },
-  ostrich: { folder: 'sketchfab/ostrich', height: 2.6, turn: 0 },
-  flamingo: { folder: 'sketchfab/flamingo', height: 1.9, turn: 0 },
+  zebra: { folder: 'sketchfab/zebra', keep: 0.4, turn: 90 },
+  giraffe: { folder: 'sketchfab/reticulated_giraffe_-_rigged__animated', keep: 0.1, turn: 90, clips: ['02_Walk', '01_Idle_Ruminating'], drop: /Tongue|Eye/ },
+  ostrich: { folder: 'sketchfab/ostrich_walk_animation', keep: 0.12, turn: 90 },
+  gazelle: { folder: 'sketchfab/gazella', keep: 0.6, turn: 90 },
+  wildebeest: { folder: 'sketchfab/wildebeest', keep: 0.25, turn: 72 },
+  zebu: { folder: 'sketchfab/zebu_cattle_bull_animal_3d_model_free', keep: 0.18, turn: 180 },
 };
+
+/**
+ * The race furniture (`PROPS` in `envAssets.ts`), each a file of its own: its download, the nodes kept (by name, all
+ * when left out), the share of triangles kept, and, like the animals, a turn. Sized by the game.
+ */
+const PROPS = {
+  truss: { file: 'sketchfab-race/finish_line/model/scene.gltf', keep: 0.06, error: 0.2, turn: 0 },
+  barrier: { file: 'sketchfab-race/metal_barrier__game_ready__4k/model/scene.gltf', keep: 0.3, error: 0.05, turn: 0 },
+  cone: { file: 'sketchfab-race/traffic_cones/model/scene.gltf', keep: 1, turn: 0, nodes: /^Traffic_Cone_1_1/ },
+};
+
+/** What a rigged model's shape needs besides what `strip` keeps: its bones' names and weights. */
+const SKINNED = ['POSITION', 'NORMAL', 'TEXCOORD_0', 'JOINTS_0', 'WEIGHTS_0'];
+
+/** One look, one shape: a still model's pieces that share a material joined, so it draws once for each look. */
+function joinByLook(doc) {
+  const scene = doc.getRoot().getDefaultScene() ?? doc.getRoot().listScenes()[0];
+  const byLook = new Map();
+  for (const mesh of doc.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) {
+    const list = byLook.get(prim.getMaterial()) ?? [];
+    list.push(prim);
+    byLook.set(prim.getMaterial(), list);
+  }
+  const holder = doc.createNode('model');
+  for (const [material, prims] of byLook) {
+    const joined = joinPrimitives(prims);
+    holder.addChild(doc.createNode(material?.getName() ?? 'piece').setMesh(doc.createMesh(material?.getName() ?? 'piece').addPrimitive(joined)));
+  }
+  for (const node of doc.getRoot().listNodes()) if (node !== holder && !holder.listChildren().includes(node)) node.dispose();
+  for (const mesh of doc.getRoot().listMeshes()) if (!mesh.listParents().some((p) => p.propertyType === 'Node')) mesh.dispose();
+  scene.addChild(holder);
+}
+
+/** A download made small for the stage: see `ANIMALS` and `PROPS`. */
+async function shipModel(name, file, spec) {
+  const doc = await io.read(join(source, file));
+  await doc.transform(metalRough());
+  const skinned = doc.getRoot().listSkins().length > 0;
+  const morphs = doc.getRoot().listMeshes().some((m) => m.listPrimitives().some((p) => p.listTargets().length));
+  // Keep only the movements named, and drop the pieces named (a tongue inside the mouth, eyes a few pixels across).
+  if (spec.clips) for (const clip of doc.getRoot().listAnimations()) if (!spec.clips.includes(clip.getName())) clip.dispose();
+  const drop = (node) => (spec.drop && spec.drop.test(node.getMesh()?.listPrimitives()[0]?.getMaterial()?.getName() ?? '')) || (spec.nodes && node.getMesh() && !spec.nodes.test(node.getName()));
+  for (const node of doc.getRoot().listNodes()) if (node.getMesh() && drop(node)) node.setMesh(null);
+  await doc.transform(prune());
+  for (const mesh of doc.getRoot().listMeshes()) {
+    for (const prim of mesh.listPrimitives()) {
+      for (const semantic of prim.listSemantics()) if (!SKINNED.includes(semantic)) prim.setAttribute(semantic, null);
+    }
+  }
+  for (const material of doc.getRoot().listMaterials()) {
+    for (const ext of material.listExtensions()) material.setExtension(ext.extensionName, null);
+    // Cut-outs, not blends: blended pieces are sorted, and sorted wrong against the stage's see-through dust.
+    if (material.getAlphaMode() === 'BLEND') material.setAlphaMode('MASK').setAlphaCutoff(0.5);
+    // The game draws them matt (no roughness or metal maps), and lit by the stage, not glowing.
+    material.setEmissiveTexture(null).setEmissiveFactor([0, 0, 0]).setOcclusionTexture(null).setMetallicRoughnessTexture(null);
+  }
+  for (const ext of doc.getRoot().listExtensionsUsed()) if (ext.extensionName.startsWith('KHR_materials') || ext.extensionName === 'KHR_texture_transform') ext.dispose();
+  if (!skinned && !morphs) {
+    await bake(doc);
+    joinByLook(doc);
+  }
+  const before = triangles(doc);
+  await doc.transform(prune(), dedup());
+  if (spec.keep < 1) {
+    // Welded first, or the simplifier cannot move across the seams of the texture's pieces at all.
+    await doc.transform(weld({}), simplify({ simplifier: MeshoptSimplifier, ratio: spec.keep, error: spec.error ?? 0.02 }));
+  }
+  // Turned to face +x, under one root the game finds by name.
+  const scene = doc.getRoot().getDefaultScene() ?? doc.getRoot().listScenes()[0];
+  const turn = (spec.turn * Math.PI) / 180;
+  const root = doc.createNode(name).setRotation([0, Math.sin(turn / 2), 0, Math.cos(turn / 2)]);
+  for (const child of scene.listChildren()) root.addChild(child);
+  scene.addChild(root);
+  await doc.transform(
+    // Keyframes that a straight line through their neighbours would give anyway, dropped.
+    resample({ tolerance: 1e-3 }),
+    prune(),
+    textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [512, 512], quality: 80 }),
+    meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
+  );
+  await io.write(join(OUT, `${name}.glb`), doc);
+  const clips = doc.getRoot().listAnimations().map((a) => a.getName());
+  console.log(`${name}: ${before} triangles to ${triangles(doc)}, ${skinned ? 'rigged' : morphs ? 'morphing' : 'still'}, movements ${clips.join(', ') || 'none'}`);
+  return { file: `${name}.glb`, clips };
+}
+
 for (const [kind, spec] of Object.entries(ANIMALS)) {
-  const file = join(source, spec.folder, 'model', 'scene.gltf');
-  if (!existsSync(file)) {
+  if (!wanted(kind, 'animals')) continue;
+  const file = join(spec.folder, 'model', 'scene.gltf');
+  if (!existsSync(join(source, file))) {
     console.log(`animal ${kind}: no download at ${spec.folder}, the stage draws its own`);
     continue;
   }
-  const doc = await io.read(file);
-  const scene = doc.getRoot().getDefaultScene() ?? doc.getRoot().listScenes()[0];
-  const { min, max } = getBounds(scene);
-  const s = 1 / (max[1] - min[1]);
-  const turn = (spec.turn * Math.PI) / 180;
-  // Under one root that stands it on the origin at a height of 1, facing +x: the game scales it to `height`.
-  const root = doc.createNode('animal').setScale([s, s, s]).setRotation([0, Math.sin(turn / 2), 0, Math.cos(turn / 2)]);
-  const inner = doc.createNode('centred').setTranslation([-(min[0] + max[0]) / 2, -min[1], -(min[2] + max[2]) / 2]);
-  for (const child of scene.listChildren()) inner.addChild(child);
-  root.addChild(inner);
-  scene.addChild(root);
-  await doc.transform(dedup(), prune(), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [512, 512], quality: 80 }), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
-  await io.write(join(OUT, `animal-${kind}.glb`), doc);
   manifest.animals ??= {};
-  manifest.animals[kind] = { file: `animal-${kind}.glb`, height: spec.height };
-  console.log(`animal ${kind}: ${triangles(doc)} triangles, ${doc.getRoot().listAnimations().length} movements`);
+  manifest.animals[kind] = await shipModel(`animal-${kind}`, file, spec);
+}
+for (const [name, spec] of Object.entries(PROPS)) {
+  if (!wanted(name, 'props')) continue;
+  manifest.props ??= {};
+  manifest.props[name] = await shipModel(`prop-${name}`, spec.file, spec);
 }
 
 writeFileSync(join(OUT, 'env.json'), `${JSON.stringify(manifest, null, 2)}\n`);
