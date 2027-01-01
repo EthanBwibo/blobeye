@@ -157,6 +157,8 @@ p{margin:0; max-width:60ch}
 .lede{font-size:19px}
 .small{font-family:var(--f-mono); font-size:12px; line-height:1.5; color:var(--ink-soft)}
 .small a{color:inherit; text-decoration:underline; text-underline-offset:2px}
+/* the site's footer, on the specs sheet: the credits page and the author's links */
+.foot{border-top:1px solid var(--grid-major); padding-top:10px}
 .hero .panel{background:none; border:0; -webkit-backdrop-filter:none; backdrop-filter:none; width:min(100%,520px)}
 .hero .body{padding:0; gap:16px}
 .eyebrow{font-family:var(--f-mono); font-size:12px; letter-spacing:.16em; text-transform:uppercase; color:var(--ink)}

@@ -94,6 +94,8 @@ Code is MIT licensed. See [LICENSE](LICENSE). Subaru, Impreza, WRX and STI are t
 
 ### Credits and other licences
 
+On the site, every credit below is on one page, `credits.html` (linked from the intro card, the specs sheet's footer and the game's end screen), built from the records beside the assets: `public/car/LICENSE.txt`, `public/xray/CREDITS.md`, `public/env/CREDITS.md` and `public/sound/CREDITS.md`.
+
 - The favicon, touch icon (`public/apple-touch-icon.png`, drawn from `favicon.svg`), share image, screenshots and demo clips are this project's own, under the same MIT licence.
 - Studio lighting: [Studio Small 08](https://polyhaven.com/a/studio_small_08) by Sergej Majboroda, from Poly Haven, CC0 (`public/hdri/`).
 - Type: Barlow, Barlow Condensed and IBM Plex Mono, under the SIL Open Font License 1.1, served from the site through the `@fontsource` packages.
