@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAMERA_KEYS, DIVE_OVER_BAY, DIVE_RISEN, DRIVE_OFF_SHEET, ENGINE_FIRST_SHEET, HERITAGE_SHEET, LAST_SHEET, SPECS_SHEET, cameraAt, cameraDistanceScale, diveDepth, narrowCentre, xrayAmount } from './camera';
+import { CAMERA_KEYS, DIVE_OVER_BAY, DIVE_RISEN, DRIVE_OFF_SHEET, ENGINE_FIRST_SHEET, HERITAGE_SHEET, LAST_SHEET, SPECS_SHEET, cameraAt, cameraDistanceScale, diveDepth, narrowCentre, wideShift, xrayAmount } from './camera';
 
 describe('narrowCentre', () => {
   it('puts the engine just below the middle of the space above the notes', () => {
@@ -151,5 +151,17 @@ describe('cameraDistanceScale', () => {
   });
   it('ignores the notes on wide screens', () => {
     expect(cameraDistanceScale(16 / 9, false, 0.1)).toBe(cameraDistanceScale(16 / 9, false));
+  });
+});
+
+describe('wideShift', () => {
+  it('draws a desktop picture a fifth of the width right of centre, as before', () => {
+    expect(wideShift(1440, 518)).toBe(288);
+    expect(wideShift(1366, 514)).toBeCloseTo(273.2);
+  });
+  it('centres the picture in the space the notes leave on a phone on its side', () => {
+    const width = 915;
+    const notes = 492;
+    expect(width / 2 + wideShift(width, notes)).toBe((notes + width) / 2);
   });
 });
