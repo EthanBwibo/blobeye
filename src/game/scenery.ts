@@ -129,7 +129,7 @@ export function growScenery(stage: Stage, mix: BushMix = NAIVASHA_BUSH, thin = 1
 export function growGrass(stage: Stage, thin = 1, seed = 4242): Plant[] {
   const random = scatter(seed);
   const clumps: Plant[] = [];
-  const step = 0.45 / thin;
+  const step = 0.6 / thin;
   for (let d = -40; d < stage.length + 40; d += step) {
     for (const side of [-1, 1]) {
       const { x, y, right } = roadFrame(stage, d + random() * step);

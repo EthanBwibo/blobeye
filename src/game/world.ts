@@ -366,7 +366,7 @@ const GROUND_COLOUR = (look: GroundLook) => `
         : ''
     }
     groundBlend = smoothstep(0.3, 0.7, revealNoise(p * 0.043));
-    groundNear = 1.0 - smoothstep(25.0, 100.0, distance(vLampWorld, cameraPosition));
+    groundNear = 1.0 - smoothstep(18.0, 60.0, distance(vLampWorld, cameraPosition));
     vec3 albedo = groundTwo(groundDiff, p, ${look.tile.toFixed(2)}).rgb / groundMean;
     ${
       look.patch
