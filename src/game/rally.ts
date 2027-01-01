@@ -114,7 +114,7 @@ const moveRenamedStages = (): void => {
   }
 };
 
-/** How long a sector time stays up in the middle of the screen, in seconds. */
+/** How long a sector time stays up in the clock, in seconds. */
 const SECTOR_FLASH = 2.6;
 /** The ghost stays on the line this long after it finishes, then goes. */
 const GHOST_LINGER = 2;
@@ -253,12 +253,11 @@ export function startRally(host: RallyHost): Rally {
   const sectors = stage.checkpoints.length + 1;
   root.innerHTML = `
     <div class="way"></div>
-    <div class="hud clock"><span data-stage-name></span><b data-time>0:00.00</b><em class="penalty" data-penalty hidden></em></div>
+    <div class="hud clock"><span data-stage-name></span><b data-time>0:00.00</b><em class="penalty" data-penalty hidden></em><span class="sector" data-sector hidden><i data-sector-name></i><u data-sector-time></u><em data-sector-gap></em></span></div>
     <div class="hud splits" data-splits>${Array.from({ length: sectors }, (_, i) => `<span data-split><i>Sector ${i + 1}</i><u>–</u><em></em></span>`).join('')}</div>
     <div class="pace" data-pace aria-hidden="true"></div>
     <div class="shout" data-shout aria-hidden="true"></div>
     <p class="sr" aria-live="polite" data-pace-said></p>
-    <div class="hud sector" data-sector hidden><span data-sector-name></span><b data-sector-time></b><em data-sector-gap></em></div>
     <div class="wrongway" data-wrongway role="alert" hidden>${svg(TURN_ICON)}<span>Wrong way</span>${svg(TURN_ICON)}</div>
     <button type="button" class="hud reset" data-reset hidden>Reset to road<small>R</small></button>
     <div class="hud minimap" data-map></div>
@@ -436,7 +435,7 @@ export function startRally(host: RallyHost): Rally {
   /** The next call the co-driver has not yet said, and the wrong-way warning. */
   let nextCall = 0;
   let wrong: WrongWay = newWrongWay();
-  /** Seconds left on the sector time in the middle of the screen. */
+  /** Seconds left on the sector time in the clock. */
   let flash = 0;
   /** The calls painted under the stage before the run (`warmCalls`). */
   let warm: HTMLElement[] = [];
@@ -1035,8 +1034,8 @@ export function startRally(host: RallyHost): Rally {
   };
 
   /**
-   * The sector rows under the clock: each sector's time as it is done, green if quicker than the same
-   * sector of the best run and red if slower. The one just done also flashes up in the middle.
+   * The sector rows, shown at the finish and in the drawer: each sector's time as it is done, green if
+   * quicker than the same sector of the best run and red if slower. The one just done also shows in the clock for a moment.
    */
   const showSplits = (): void => {
     const done = sectorTimes(trial.splits, trial.phase === 'finished' ? trial.time : null);
@@ -1056,7 +1055,7 @@ export function startRally(host: RallyHost): Rally {
       row.classList.toggle('flash', fresh && i === done.length - 1);
     });
     const last = done.length - 1;
-    // On the finish the end screen takes the middle; the row still flashes.
+    // On the finish the rows are on the screen; the one just done still flashes.
     if (!fresh || last < 0 || trial.phase === 'finished') return;
     const gap = sectorGap(rival, last, done[last]!);
     setText(sectorName, `Sector ${last + 1}`);

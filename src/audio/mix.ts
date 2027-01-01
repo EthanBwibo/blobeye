@@ -157,8 +157,10 @@ export const ROAD = {
   rate: [0.82, 1.05],
   /** Sideways speed at which the skid starts to be heard, and is at full volume, m/s. */
   skid: [1.5, 8],
-  /** The wind: at full volume at the car's top speed, m/s, rising with the square of the speed. */
+  /** The wind: at its loudest at the car's top speed, m/s, rising with the square of the speed. */
   windFullAt: 46,
+  /** How far under the other recordings the wind sits at its loudest, in dB. */
+  windDb: -3,
   windRate: [0.85, 1.1],
 } as const;
 
@@ -185,7 +187,7 @@ export function roadMix(road: RoadState | null): RoadMix {
       tarmac: share.tarmac * tyres,
       water: share.water * (road.grounded ? smoothstep(0, 6, road.speed) : 0),
       skid: road.grounded && road.surface !== 'water' ? smoothstep(ROAD.skid[0], ROAD.skid[1], road.slide) : 0,
-      wind: windPace * windPace,
+      wind: windPace * windPace * 10 ** (ROAD.windDb / 20),
     },
     rate: ROAD.rate[0] + (ROAD.rate[1] - ROAD.rate[0]) * pace,
     windRate: ROAD.windRate[0] + (ROAD.windRate[1] - ROAD.windRate[0]) * windPace,

@@ -55,14 +55,16 @@ describe('the car on the sheets', () => {
     expect(paint.opacity).toBe(1);
   });
 
-  it('turns to an X-ray of its body and wheels, the lamps’ insides left out, and back', async () => {
+  it('turns to an X-ray of its body and wheels, the lamps’ insides, the bare metal and the underside left out, and back', async () => {
     const car = await arrived();
     const parts = drawn(car.group).solid;
     car.setXray(1);
     const { solid, xray } = drawn(car.group);
     expect(solid).toHaveLength(0);
-    expect(xray).toHaveLength(parts.filter((part) => part.name !== 'headlamp' && part.name !== 'amber').length);
-    expect(xray.filter((part) => part.parent!.name.startsWith('wheel'))).toHaveLength(12);
+    const left = new Set(['headlamp', 'amber', 'metal', 'matte']);
+    expect(xray).toHaveLength(parts.filter((part) => !left.has(part.name)).length);
+    // Each wheel's tyre and rim.
+    expect(xray.filter((part) => part.parent!.name.startsWith('wheel'))).toHaveLength(8);
     car.setXray(0.5);
     expect(drawn(car.group).solid).toHaveLength(parts.length);
     expect(drawn(car.group).xray).toHaveLength(xray.length);

@@ -118,6 +118,9 @@ body{
   text-transform:uppercase; font-size:11px; letter-spacing:.12em}
 /* names of the engine's turbo, intercooler, manifold and belt cover: in ink, as the engine is drawn */
 .tag.part.engine{border-color:var(--ink-soft)}
+/* the front's and the rear's share of the drive, on the X-ray's torque flow */
+.tag.split{visibility:hidden; padding:1px 5px; background:var(--fire-ui); color:var(--paper); border-radius:2px;
+  font-size:11px; font-weight:500; letter-spacing:.06em}
 .tag.note{color:var(--ink-soft); text-transform:uppercase; font-size:11px; letter-spacing:.12em}
 #nogl{position:fixed; inset:0; display:grid; place-items:center; z-index:0; color:var(--ink-soft);
   font-family:var(--f-mono); font-size:13px; text-align:center; padding:24px}

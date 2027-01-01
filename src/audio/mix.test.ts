@@ -178,6 +178,10 @@ describe('the tyres and the wind', () => {
     expect(roadMix(road({ slide: 10, grounded: false })).level.skid).toBe(0);
   });
 
+  it('put the wind 3 dB down at top speed', () => {
+    expect(20 * Math.log10(roadMix(road({ speed: ROAD.windFullAt })).level.wind)).toBeCloseTo(-3, 5);
+  });
+
   it('go quiet in the air, all but the wind', () => {
     const mix = roadMix(road({ speed: 30, grounded: false }));
     expect(mix.level.gravel + mix.level.tarmac + mix.level.water + mix.level.skid).toBe(0);
