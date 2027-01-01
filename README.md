@@ -98,7 +98,9 @@ Code is MIT licensed. See [LICENSE](LICENSE). Subaru, Impreza, WRX and STI are t
 - Studio lighting: [Studio Small 08](https://polyhaven.com/a/studio_small_08) by Sergej Majboroda, from Poly Haven, CC0 (`public/hdri/`).
 - Type: Barlow, Barlow Condensed and IBM Plex Mono, under the SIL Open Font License 1.1, served from the site through the `@fontsource` packages.
 - The car, on the sheets and in the game: This work is based on "Subaru Impreza WRX STi 2004 Custom" (https://sketchfab.com/3d-models/subaru-impreza-wrx-sti-2004-custom-08296bc950364621b6174a3078bb19e0) by Mac CGI (https://sketchfab.com/MACCGI) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Moved, scaled, joined and recoloured by `scripts/car-model.mjs`; the licence and the changes are in `public/car/LICENSE.txt`.
-- The engine and the stages are drawn in code: no other third-party models.
+- The Safari stage's thorn trees: This work is based on "Umbrella Thorn Savannah Acacia" (https://sketchfab.com/3d-models/umbrella-thorn-savannah-acacia-6c0c434962af4be78d9d296812fc341d) by KABURA KURIA (https://sketchfab.com/KABURAKURIA) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Simplified, resized and tinted by `scripts/env-assets.mjs`.
+- The stage's ground, rocks, shrubs, grass, branches and skies: CC0 from [Poly Haven](https://polyhaven.com), by Rob Tuytel, Amal Kumar, Charlotte Baglioni, Greg Zaal, Jarod Guest, Jenelle van Heerden, Dario Barresi, James Ray Cock and Rico Cilliers. `public/env/CREDITS.md` lists each file, its source and what was changed.
+- The engine is drawn in code.
 - Sound, from [freesound.org](https://freesound.org), trimmed, looped and filtered (`public/sound/CREDITS.md` has each file and what was cut):
   - [Subaru Impreza STI idling](https://freesound.org/people/MilanKovanda/sounds/625702/) by MilanKovanda, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
   - [inside car 90 km asphalt 190710_0056.wav](https://freesound.org/people/klankbeeld/sounds/612011/) by [klankbeeld](https://freesound.org/people/klankbeeld/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

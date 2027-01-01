@@ -45,7 +45,6 @@ const SURFACES = {
   laterite: 'red_laterite_soil_stones',
   grass: 'withered_grass',
   dirt: 'dry_ground_rocks',
-  rock: 'tiger_rock',
 };
 const SIZES = [1024, 512];
 
@@ -223,17 +222,17 @@ const MODELS = {
   acacia: { file: 'sketchfab/acacia-umbrella/model/scene.gltf', size: 'height', sink: 0.01, keep: 0.28, parts: 'all' },
   rocks: {
     file: [
-      ['rock_07', 'rocks/rock_07/rock_07_1k.gltf', 0.05],
-      ['rock_09', 'rocks/rock_09/rock_09_1k.gltf', 0.055],
-      ['boulder_03', 'rocks/namaqualand_boulder_03/namaqualand_boulder_03_1k.gltf', 0.02],
-      ['boulder_04', 'rocks/namaqualand_boulder_04/namaqualand_boulder_04_1k.gltf', 0.022],
+      ['rock_07', 'rocks/rock_07/rock_07_1k.gltf', 0.03],
+      ['rock_09', 'rocks/rock_09/rock_09_1k.gltf', 0.035],
+      ['boulder_03', 'rocks/namaqualand_boulder_03/namaqualand_boulder_03_1k.gltf', 0.012],
+      ['boulder_04', 'rocks/namaqualand_boulder_04/namaqualand_boulder_04_1k.gltf', 0.013],
     ],
     size: 'radius',
     sink: 0.12,
   },
-  shrubs: { file: 'plants/wild_rooibos_bush/wild_rooibos_bush_1k.gltf', size: 'height', sink: 0.02, keep: 0.16, parts: ['wild_rooibos_bush_a', 'wild_rooibos_bush_b', 'wild_rooibos_bush_c'], alpha: 'plants/wild_rooibos_bush/textures/wild_rooibos_bush_alpha_1k.png', oneLook: true },
+  shrubs: { file: 'plants/wild_rooibos_bush/wild_rooibos_bush_1k.gltf', size: 'height', sink: 0.02, keep: 0.08, error: 0.06, parts: ['wild_rooibos_bush_a', 'wild_rooibos_bush_b', 'wild_rooibos_bush_c'], alpha: 'plants/wild_rooibos_bush/textures/wild_rooibos_bush_alpha_1k.png', oneLook: true },
   grass: { file: 'plants/grass_bermuda_01/grass_bermuda_01_1k.gltf', size: 'height', sink: 0, keep: 1, parts: 'all', alpha: 'plants/grass_bermuda_01/textures/grass_bermuda_01_alpha_1k.png', join: true, grey: true },
-  branches: { file: 'plants/dry_branches_medium_01/dry_branches_medium_01_1k.gltf', size: 'radius', sink: 0.1, keep: 0.08, parts: 'all' },
+  branches: { file: 'plants/dry_branches_medium_01/dry_branches_medium_01_1k.gltf', size: 'radius', sink: 0.1, keep: 0.06, error: 0.08, parts: 'all', oneShape: true },
 };
 
 const triangles = (doc) => doc.getRoot().listMeshes().reduce((sum, mesh) => sum + mesh.listPrimitives().reduce((s, p) => s + (p.getIndices()?.getCount() ?? 0) / 3, 0), 0);
@@ -385,7 +384,7 @@ for (const [name, spec] of Object.entries(MODELS)) {
     for (const n of nodes) holder.addChild(n);
     scene.addChild(holder);
   } else if (spec.join) {
-    // Grass: every blade card in one shape, sized as a whole, then the pieces laid round in a clump.
+    // Grass: made into a clump of cards below.
     for (const n of nodes) scene.addChild(n);
   } else {
     for (const n of nodes) {
@@ -394,32 +393,56 @@ for (const [name, spec] of Object.entries(MODELS)) {
     }
   }
   if (spec.join) {
-    // Blade cards from the bermuda grass, laid in a ring into one clump: the upright pieces only, not the flattened or dead ones.
-    const pieces = nodes.filter((n) => /medium|single|small_[ef]/.test(n.getName()));
-    const clump = [];
-    pieces.forEach((n, i) => {
-      const { min, max } = getBounds(n);
-      const height = max[1] - min[1] || 1;
-      const s = 1 / height;
-      const angle = (i / pieces.length) * Math.PI * 2;
-      const out = 0.12 + (i % 3) * 0.08;
-      const turn = angle * 1.7;
-      const [c, sn] = [Math.cos(turn) * s, Math.sin(turn) * s];
-      const [cx, cz] = [(min[0] + max[0]) / 2, (min[2] + max[2]) / 2];
-      // Centred, stood up, turned and moved out from the clump's middle.
-      transformMesh(n.getMesh(), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -cx, -min[1], -cz, 1]);
-      transformMesh(n.getMesh(), [c, 0, -sn, 0, 0, s * (0.7 + (i % 4) * 0.12), 0, 0, sn, 0, c, 0, Math.cos(angle) * out, 0, Math.sin(angle) * out, 1]);
-      clump.push(n);
+    // A clump of cards, each showing one of the whole tufts from the grass's own picture (where they are on it, as
+    // shares of its width and height, from the top: found from its alpha mask), crossed round the middle so it
+    // looks full from every side. Ten triangles, where the model's own blade pieces were many times that.
+    const TUFTS = [
+      [0.527, 0.352, 0.727, 0.559],
+      [0.27, 0.395, 0.469, 0.551],
+      [0.039, 0.41, 0.195, 0.555],
+      [0.77, 0.313, 0.949, 0.559],
+      [0.031, 0.148, 0.32, 0.301],
+    ];
+    const material = nodes[0].getMesh().listPrimitives()[0].getMaterial();
+    const position = [];
+    const normal = [];
+    const uv = [];
+    const index = [];
+    TUFTS.forEach(([u0, v0, u1, v1], i) => {
+      const angle = (i / TUFTS.length) * Math.PI;
+      const wide = ((u1 - u0) / (v1 - v0)) * 0.5;
+      const [c, sn] = [Math.cos(angle), Math.sin(angle)];
+      const shift = [(i % 2 ? 0.08 : -0.06) * sn, (i % 2 ? -0.05 : 0.07) * c];
+      const base = position.length / 3;
+      for (const [x, y, u, v] of [[-wide, 0, u0, v1], [wide, 0, u1, v1], [wide, 1, u1, v0], [-wide, 1, u0, v0]]) {
+        position.push(x * c + shift[0], y * (0.8 + (i % 3) * 0.1), x * sn + shift[1]);
+        normal.push(0, 1, 0);
+        uv.push(u, v);
+      }
+      index.push(base, base + 1, base + 2, base, base + 2, base + 3);
     });
-    for (const n of nodes) if (!pieces.includes(n)) n.dispose();
-    const prims = clump.map((n) => n.getMesh().listPrimitives()[0]);
-    const joined = joinPrimitives(prims);
-    const mesh = doc.createMesh('grass').addPrimitive(joined);
-    for (const n of clump) n.dispose();
-    scene.addChild(doc.createNode('grass').setMesh(mesh));
+    const buffer = doc.getRoot().listBuffers()[0];
+    const accessor = (type, array) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
+    const card = doc.createPrimitive().setMaterial(material)
+      .setAttribute('POSITION', accessor('VEC3', new Float32Array(position)))
+      .setAttribute('NORMAL', accessor('VEC3', new Float32Array(normal)))
+      .setAttribute('TEXCOORD_0', accessor('VEC2', new Float32Array(uv)))
+      .setIndices(accessor('SCALAR', new Uint16Array(index)));
+    for (const n of nodes) n.dispose();
+    scene.addChild(doc.createNode('grass').setMesh(doc.createMesh('grass').addPrimitive(card)));
     parts.grass = { height: 1, radius: 0.35 };
   }
   if (spec.alpha) await withAlpha(doc, spec.alpha, spec.grey);
+  if (spec.oneShape) {
+    // Pieces of one look, as one shape: one draw.
+    const meshes = doc.getRoot().listMeshes();
+    const prims = meshes.flatMap((mesh) => mesh.listPrimitives());
+    const joined = joinPrimitives(prims);
+    const [first, ...rest] = meshes;
+    for (const prim of first.listPrimitives()) first.removePrimitive(prim);
+    first.addPrimitive(joined);
+    for (const node of doc.getRoot().listNodes()) if (rest.includes(node.getMesh())) node.dispose();
+  }
   if (spec.oneLook) {
     // The shrub's twigs, leaves and bark are all on one picture, the bark where the mask is solid: one look, one shape a shrub.
     const look = doc.getRoot().listMaterials().find((m) => m.getAlphaMode() === 'MASK');
@@ -439,9 +462,9 @@ for (const [name, spec] of Object.entries(MODELS)) {
     for (const node of doc.getRoot().listNodes()) {
       const keep = partKeep.get(node.getName());
       if (!node.getMesh() || keep === undefined) continue;
-      for (const prim of node.getMesh().listPrimitives()) simplifyPrimitive(prim, { simplifier: MeshoptSimplifier, ratio: keep, error: 0.01 });
+      for (const prim of node.getMesh().listPrimitives()) simplifyPrimitive(prim, { simplifier: MeshoptSimplifier, ratio: keep, error: 0.05 });
     }
-  } else if (spec.keep < 1) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: spec.keep, error: 0.02 }));
+  } else if (spec.keep < 1) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: spec.keep, error: spec.error ?? 0.02 }));
   const tinted = await means(doc);
   await doc.transform(
     prune(),

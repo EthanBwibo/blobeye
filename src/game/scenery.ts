@@ -129,12 +129,12 @@ export function growScenery(stage: Stage, mix: BushMix = NAIVASHA_BUSH, thin = 1
 export function growGrass(stage: Stage, thin = 1, seed = 4242): Plant[] {
   const random = scatter(seed);
   const clumps: Plant[] = [];
-  const step = 1.6 / thin;
+  const step = 0.45 / thin;
   for (let d = -40; d < stage.length + 40; d += step) {
     for (const side of [-1, 1]) {
       const { x, y, right } = roadFrame(stage, d + random() * step);
-      // Out from the road's edge: most within ten metres, a few to thirty.
-      const out = side * (stage.halfWidth + 1.4 + random() ** 2.2 * 30);
+      // Out from the road's edge: most within eight metres, a few to twenty-five.
+      const out = side * (stage.halfWidth + 1.2 + random() ** 2.6 * 25);
       const r = 0.45 + random() * 0.6;
       clumps.push({ x: x + right[0] * out, y: y + right[1] * out, r, turn: random() * Math.PI * 2, vary: random() });
     }

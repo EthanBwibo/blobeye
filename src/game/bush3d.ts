@@ -31,7 +31,8 @@ export interface Bush3D {
 }
 
 /** How far from the camera each kind is drawn, and over how many metres it dissolves at that edge. */
-const REACH = { tree: 100, rock: 170, shrub: 120, grass: 60, branch: 80 } as const;
+/** On a lighter level, each reach is this share of it: the far trees' cards come in closer, and less grass is drawn. */
+const REACH_FULL = { tree: 100, rock: 170, shrub: 100, grass: 65, branch: 80 } as const;
 const BAND = 18;
 /** The grid's cells, in metres. */
 const CELL = 30;
@@ -66,9 +67,9 @@ function lookOf(source: THREE.MeshStandardMaterial, cut: boolean, smooth = false
   return new THREE.MeshStandardMaterial({
     // Cut-out edges smoothed by the picture's own edge smoothing, where it has any: fuller and softer far off.
     alphaToCoverage: cut && smooth,
+    // Their own roughness maps left out: matt all over, as dry bark, stone and grass are, or the sky's light glints off them.
     map: source.map,
     normalMap: source.normalMap,
-    roughnessMap: source.roughnessMap,
     roughness: 1,
     metalness: 0,
     side: THREE.DoubleSide,
@@ -177,10 +178,11 @@ function bakeTree(renderer: THREE.WebGLRenderer, tree: Part): THREE.WebGLRenderT
 
 /**
  * The bush for a stage: `bush` as `growScenery` grew it, `roadRocks` the rocks on the road, and `clumps` the grass
- * along the road (`growGrass`). `renderer` draws the far trees' picture once.
+ * along the road (`growGrass`). `renderer` draws the far trees' picture once; `smooth` says the picture's edges are
+ * smoothed (cut-out leaves use it), and `reach` is the share of the full distances each kind is drawn to.
  */
-export function createBush3D(assets: EnvAssets, bush: Scenery, roadRocks: readonly Plant[], clumps: readonly Plant[], renderer: THREE.WebGLRenderer, lit: Lit, smooth: boolean): Bush3D {
-  const DBG = new URLSearchParams(globalThis.location?.search ?? '').get('envdebug') ?? '';
+export function createBush3D(assets: EnvAssets, bush: Scenery, roadRocks: readonly Plant[], clumps: readonly Plant[], renderer: THREE.WebGLRenderer, lit: Lit, smooth: boolean, reach = 1): Bush3D {
+  const REACH = Object.fromEntries(Object.entries(REACH_FULL).map(([k, v]) => [k, Math.round(v * reach)])) as Record<keyof typeof REACH_FULL, number>;
   const group = new THREE.Group();
   const looks: Look[] = [];
   const sets: NearSet[] = [];
@@ -209,7 +211,7 @@ export function createBush3D(assets: EnvAssets, bush: Scenery, roadRocks: readon
     looks.push({ material, token: leafy ? '--acacia' : '--bark', mean: leafy && foliage ? foliage : piece.mean });
     return { geometry: piece.geometry, material };
   });
-  const trees = DBG.includes('notrees') ? [] : bush.trees;
+  const trees = bush.trees;
   sets.push(
     new NearSet(trees, (i, matrix) => {
       const tree = trees[i]!;
@@ -239,7 +241,7 @@ export function createBush3D(assets: EnvAssets, bush: Scenery, roadRocks: readon
     }),
   );
   looks.push({ material: card, token: '--acacia', mean: foliage ?? new THREE.Color(0.05, 0.08, 0.02) });
-  if (trees.length && !DBG.includes('nocards')) {
+  if (trees.length) {
     const cards = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 1).translate(0, 0.5, 0), card, trees.length);
     const tints = new THREE.InstancedBufferAttribute(new Float32Array(trees.length * 3), 3);
     trees.forEach((tree, i) => {
@@ -287,7 +289,7 @@ export function createBush3D(assets: EnvAssets, bush: Scenery, roadRocks: readon
         );
     },
   });
-  if (trees.length && !DBG.includes('noshadow')) {
+  if (trees.length) {
     const shadows = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2).translate(0, 0.03, 0), shadowLook, trees.length);
     trees.forEach((tree, i) => {
       const h = treeHeight(tree);
@@ -305,7 +307,7 @@ export function createBush3D(assets: EnvAssets, bush: Scenery, roadRocks: readon
 
   // --- Rocks and boulders: the small rocks one of two shapes, the big ones one of two boulders
   const rockParts = assets.models.rocks;
-  const allRocks = DBG.includes('norocks') ? [] : [...bush.rocks, ...roadRocks];
+  const allRocks = [...bush.rocks, ...roadRocks];
   const rockKinds = [
     { part: rockParts.rock_07!, pick: (r: Plant, i: number) => r.r < 0.85 && i % 2 === 0 },
     { part: rockParts.rock_09!, pick: (r: Plant, i: number) => r.r < 0.85 && i % 2 === 1 },
@@ -326,7 +328,7 @@ export function createBush3D(assets: EnvAssets, bush: Scenery, roadRocks: readon
   }
 
   // --- Shrubs in place of the biggest tufts, grass in place of the rest, and now and then a fallen branch
-  const tufts = DBG.includes('notufts') ? [] : bush.tufts;
+  const tufts = bush.tufts;
   const isShrub = (t: Plant): boolean => t.r > 0.8 && t.vary > 0.55;
   const isBranch = (t: Plant): boolean => t.vary < 0.03;
   const shrubs = tufts.filter(isShrub);
@@ -356,14 +358,14 @@ export function createBush3D(assets: EnvAssets, bush: Scenery, roadRocks: readon
     for (let i = 0; i < normals.count; i++) normals.setXYZ(i, normals.getX(i) * 0.35, 1, normals.getZ(i) * 0.35);
     piece.geometry.normalizeNormals();
   }
-  if (grass.length && !DBG.includes('nograss')) {
+  if (grass.length) {
     sets.push(
       new NearSet(grass, (i, matrix) => {
         const tuft = grass[i]!;
-        const w = 0.9 + tuft.r * 1.4;
-        placing(tuft.x, tuft.y, tuft.turn, w, 0.5 + tuft.vary * 0.7, w, matrix);
+        const w = 1.1 + tuft.r * 1.6;
+        placing(tuft.x, tuft.y, tuft.turn, w, 0.55 + tuft.vary * 0.75, w, matrix);
         return 0.8 + tuft.vary * 0.35;
-      }, REACH.grass, kind(grassPart, '--savannah', REACH.grass, true, undefined, 0.72), group),
+      }, REACH.grass, kind(grassPart, '--savannah', REACH.grass, true, undefined, 0.6), group),
     );
   }
   const branchPart = assets.models.branches.branches!;

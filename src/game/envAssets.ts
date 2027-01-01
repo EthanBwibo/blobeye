@@ -18,7 +18,7 @@ import type { Species } from './hazards';
 
 const BASE = `${import.meta.env.BASE_URL}env/`;
 
-export const SURFACE_NAMES = ['road', 'laterite', 'grass', 'dirt', 'rock'] as const;
+export const SURFACE_NAMES = ['road', 'laterite', 'grass', 'dirt'] as const;
 export type SurfaceName = (typeof SURFACE_NAMES)[number];
 export const MODEL_NAMES = ['acacia', 'rocks', 'shrubs', 'grass', 'branches'] as const;
 export type ModelName = (typeof MODEL_NAMES)[number];

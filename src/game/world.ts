@@ -855,12 +855,11 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
    * reflection, which shows only what stands over it.
    */
   const onGround = new Set<THREE.Material>();
-  const DBG = new URLSearchParams(globalThis.location?.search ?? '').get('envdebug') ?? '';
   const env = options.env ?? null;
   /** The real ground for a surface, where the scenery has come (`envAssets.ts`); else its grain, worked out in the shader. */
   const realGround = (main: SurfaceName, tile: number, extra: Partial<GroundLook> = {}): GroundLook | undefined =>
-    env && !DBG.includes('noground') ? { main: env.surfaces[main], tile, normals: quality !== 'lite' && !DBG.includes('nonormal'), contrast: 1.2, vary: 0.14, ...extra } : undefined;
-  const patchOf = (name: SurfaceName, tile: number, share: number): GroundLook['patch'] => (env && quality !== 'lite' && !DBG.includes('nopatch') ? { maps: env.surfaces[name], tile, share } : undefined);
+    env ? { main: env.surfaces[main], tile, normals: quality !== 'lite', contrast: 1.2, vary: 0.14, ...extra } : undefined;
+  const patchOf = (name: SurfaceName, tile: number, share: number): GroundLook['patch'] => (env && quality !== 'lite' ? { maps: env.surfaces[name], tile, share } : undefined);
   const ground = (surface: Surface, options: THREE.MeshStandardMaterialParameters = {}, mirrored = false, maps?: GroundLook) => {
     const material = litByLamps(
       new THREE.MeshStandardMaterial({ roughness: surface.roughness, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, ...options }),
@@ -1073,7 +1072,7 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   };
   const roadRocks = stage.rocks.map((rock, i) => ({ ...rock, turn: i * 2.4, vary: 0.5 }));
   // From real models where the scenery has come (`bush3d.ts`); else a few simple shapes.
-  const bush3d: Bush3D | null = env && !DBG.includes('nobush') ? createBush3D(env, bush, roadRocks, growGrass(stage, QUALITY[quality].bush), renderer, (material, extra) => litByLamps(material, { extra }), antialias) : null;
+  const bush3d: Bush3D | null = env ? createBush3D(env, bush, roadRocks, growGrass(stage, QUALITY[quality].bush), renderer, (material, extra) => litByLamps(material, { extra }), antialias, quality === 'lite' ? 0.6 : 1) : null;
   if (bush3d) {
     scene.add(bush3d.group);
     litMaterials.push(...bush3d.materials);
@@ -1515,7 +1514,7 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     const tones = mat.sky.uniforms;
     tones.photoOn!.value = 0;
     wanted = light;
-    if (!env || !photoSky(quality) || DBG.includes('nosky')) return;
+    if (!env || !photoSky(quality)) return;
     void skyFor(light).then((photo) => {
       if (!photo || wanted !== light || gone) return;
       const from = new THREE.Vector3(...env.skies[light].sun).normalize();
