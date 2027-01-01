@@ -970,7 +970,8 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   }
   // The grass verge: where the grip starts to go (see `VERGE` in hazards.ts).
   const grassBand = backdrop(joined([lay(from, to, across(-half - VERGE.grass - 1, -half - 0.6)), lay(from, to, across(half + 0.6, half + VERGE.grass + 1))]), mat.grass);
-  const vergeBand = backdrop(lay(from, to, across(-half - 0.9, half + 0.9)), mat.verge);
+  // Only under the road's frayed edges, not all the way under it, where it would be drawn for nothing.
+  const vergeBand = backdrop(joined([lay(from, to, across(-half - 0.9, -half + 1.3)), lay(from, to, across(half - 1.3, half + 0.9))]), mat.verge);
   const roadBand = backdrop(lay(from, to, across(-half, half)), mat.road);
   // The ground is drawn top first, so what is under the road is not drawn at all: the road, then the grass and
   // the verge beside it, each a step farther back, then the plain behind them all, last of the opaque things.
