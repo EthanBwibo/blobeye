@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HAZARDS, NO_HAZARDS } from './hazards';
-import { NOTES, bendAt, callAt, cornerNote, corners, gradeOf, paceNotes, type Note } from './notes';
+import { LINKS, NOTES, bendAt, cornerNote, corners, gradeOf, linkBetween, paceNotes, stripAt, type Note } from './notes';
 import { buildStage, type Spot } from './stage';
 
 const stage = buildStage();
@@ -110,41 +110,60 @@ describe('the pace notes', () => {
   });
 });
 
-describe('the call on the screen', () => {
+describe('the calls on the screen', () => {
   const corner = (at: number, turn: 'Left' | 'Right', grade: number): Note => cornerNote({ from: at, to: at + 40, turn, grade, change: null });
-  const notes: Note[] = [corner(200, 'Left', 4), { at: 240, text: 'Water!', say: 'Caution, water', sign: { kind: 'water', caution: 1 } }, corner(600, 'Right', 3)];
+  const notes: Note[] = [corner(200, 'Left', 4), { at: 240, to: 260, text: 'Water!', say: 'Caution, water', sign: { kind: 'water', caution: 1 } }, corner(600, 'Right', 3)];
+  const indices = (progress: number) => stripAt(notes, progress).map((s) => s.index);
 
   it('is quiet until the next thing is close', () => {
-    expect(callAt(notes, 0)).toBeNull();
-    expect(callAt(notes, 200 - NOTES.lead - 1)).toBeNull();
-    expect(callAt(notes, 400)).toBeNull();
-    expect(callAt([], 100)).toBeNull();
+    expect(stripAt(notes, 0)).toEqual([]);
+    expect(stripAt(notes, 200 - NOTES.ahead - 1)).toEqual([]);
+    expect(stripAt(notes, 400)).toEqual([]);
+    expect(stripAt([], 100)).toEqual([]);
   });
 
   it('goes up before the corner and stays a moment into it', () => {
-    expect(callAt(notes, 200 - NOTES.lead)?.now).toBe('Left 4');
-    expect(callAt(notes, 200 + NOTES.hold - 1)?.now).toBe('Left 4');
-    expect(callAt(notes, 200 + NOTES.hold)?.now).toBe('Water!');
+    expect(indices(200 - NOTES.ahead)[0]).toBe(0);
+    expect(indices(200 + NOTES.hold - 1)[0]).toBe(0);
+    expect(indices(200 + NOTES.hold)[0]).toBe(1);
   });
 
-  it('adds what follows when that is close too', () => {
-    expect(callAt(notes, 120)).toEqual({ now: 'Left 4', then: null });
-    expect(callAt(notes, 180)).toEqual({ now: 'Left 4', then: 'Water!' });
-    expect(callAt(notes, 230)).toEqual({ now: 'Water!', then: null });
-    expect(callAt(notes, 560)).toEqual({ now: 'Right 3', then: null });
+  it('shows what comes soon after it, and how they join', () => {
+    // The water starts where the corner ends: into it. The next corner is too far off to show yet.
+    expect(stripAt(notes, 180)).toEqual([{ index: 0, link: 'into' }, { index: 1, link: null }]);
+    expect(indices(230)).toEqual([1]);
+    expect(indices(560)).toEqual([2]);
+  });
+
+  it('shows at most a few', () => {
+    const run = [0, 1, 2, 3, 4].map((i) => corner(300 + i * 30, i % 2 ? 'Left' : 'Right', 4));
+    expect(stripAt(run, 260)).toHaveLength(NOTES.most);
+  });
+
+  it('says "into" for a call straight after, "and" just after, and otherwise how far on, to ten metres', () => {
+    expect(linkBetween({ to: 100 }, { at: 100 + LINKS.into - 1 })).toBe('into');
+    // A hazard inside a corner comes with it.
+    expect(linkBetween({ to: 100 }, { at: 80 })).toBe('into');
+    expect(linkBetween({ to: 100 }, { at: 100 + LINKS.into })).toBe('and');
+    expect(linkBetween({ to: 100 }, { at: 100 + LINKS.and })).toBe(40);
+    expect(linkBetween({ to: 100 }, { at: 163 })).toBe(60);
   });
 
   it('has nothing left to say after the last one', () => {
-    expect(callAt(notes, 600 + NOTES.hold)).toBeNull();
+    expect(stripAt(notes, 600 + NOTES.hold)).toEqual([]);
   });
 
-  it('gives every call on the stage its turn', () => {
+  it('gives every call on the stage its turn at the front', () => {
     const all = paceNotes(stage);
-    const shown = new Set<string>();
+    const shown = new Set<number>();
     for (let d = stage.startAt; d < stage.finishAt; d += 1) {
-      const call = callAt(all, d);
-      if (call) shown.add(call.now);
+      const first = stripAt(all, d)[0];
+      if (first) shown.add(first.index);
     }
-    for (const note of all) expect(shown.has(note.text)).toBe(true);
+    expect(shown.size).toBe(all.length);
+  });
+
+  it('knows where each call ends as well as where it starts', () => {
+    for (const note of paceNotes(stage)) expect(note.to).toBeGreaterThanOrEqual(note.at);
   });
 });
