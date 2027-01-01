@@ -62,19 +62,14 @@ export interface BushMix {
 
 export const NAIVASHA_BUSH: BushMix = { density: 1, trees: 0.07, rocks: 0.05, seed: 2003 };
 
-/**
- * Scatter the bush around the stage. Trees and rocks keep off the road; tufts come right up to its edge.
- * `thin` keeps that share of it, for screens that cannot draw it all.
- */
-export function growScenery(stage: Stage, mix: BushMix = NAIVASHA_BUSH, thin = 1): Scenery {
-  const random = scatter(mix.seed);
-  // The middle of the road, run-outs included, to keep things off it.
+/** Whether a point is at least `gap` metres from the middle of the road, run-outs included. */
+export function keepOff(stage: Stage): (x: number, y: number, gap: number) => boolean {
   const line: Spot[] = [];
   for (let d = -RUN_OUT; d <= stage.length + RUN_OUT; d += 4) {
     const { x, y } = roadFrame(stage, d);
     line.push([x, y]);
   }
-  const clearOf = (x: number, y: number, gap: number): boolean => {
+  return (x, y, gap) => {
     const limit = gap * gap;
     for (const p of line) {
       const dx = p[0] - x;
@@ -83,6 +78,15 @@ export function growScenery(stage: Stage, mix: BushMix = NAIVASHA_BUSH, thin = 1
     }
     return true;
   };
+}
+
+/**
+ * Scatter the bush around the stage. Trees and rocks keep off the road; tufts come right up to its edge.
+ * `thin` keeps that share of it, for screens that cannot draw it all.
+ */
+export function growScenery(stage: Stage, mix: BushMix = NAIVASHA_BUSH, thin = 1): Scenery {
+  const random = scatter(mix.seed);
+  const clearOf = keepOff(stage);
 
   const xs = stage.points.map((p) => p[0]);
   const ys = stage.points.map((p) => p[1]);

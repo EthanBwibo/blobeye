@@ -38,6 +38,15 @@ const BAND = 18;
 const CELL = 30;
 /** A thorn tree's height for its spread on the ground (`Plant.r`), in metres. */
 const treeHeight = (tree: Plant): number => 3.2 + tree.r * 1.15 + tree.vary * 0.8;
+/**
+ * The kinds of thorn tree, the share of the trees each is, and how tall each stands beside an umbrella thorn of
+ * the same spread: the whistling thorn is a smaller tree, the sparse acacia a taller one.
+ */
+const TREE_KINDS: readonly { model: 'acacia' | 'thorn' | 'acaciaTall'; share: number; tall: number }[] = [
+  { model: 'acacia', share: 0.6, tall: 1 },
+  { model: 'thorn', share: 0.28, tall: 0.75 },
+  { model: 'acaciaTall', share: 0.12, tall: 1.25 },
+];
 
 /** A hash of the pixel, the same for every material drawn there: the near and far kinds dissolve into each other without a gap. */
 const DITHER_GLSL = `
@@ -168,7 +177,7 @@ function bakeTree(renderer: THREE.WebGLRenderer, tree: Part): THREE.WebGLRenderT
   const scene = new THREE.Scene();
   const flats: THREE.Material[] = [];
   for (const piece of tree.pieces) {
-    const flat = new THREE.MeshBasicMaterial({ map: piece.material.map, side: THREE.DoubleSide });
+    const flat = new THREE.MeshBasicMaterial({ map: piece.material.map, alphaTest: piece.material.alphaTest, side: THREE.DoubleSide });
     flats.push(flat);
     scene.add(new THREE.Mesh(piece.geometry, flat));
   }
@@ -212,62 +221,81 @@ export function createBush3D(assets: EnvAssets, bush: Scenery, roadRocks: readon
       return { geometry: piece.geometry, material };
     });
 
-  // --- Thorn trees, near: the model, turned and sized each its own way
-  const acacia = assets.models.acacia.acacia!;
-  const foliage = acacia.pieces.find((p) => /olive/i.test(p.material.name))?.mean;
-  const treePieces = acacia.pieces.map((piece) => {
-    const leafy = /foliage/i.test(piece.material.name);
-    const material = lit(lookOf(piece.material, false), fading(REACH.tree, 'near'));
-    looks.push({ material, token: leafy ? '--acacia' : '--bark', mean: leafy && foliage ? foliage : piece.mean });
-    return { geometry: piece.geometry, material };
+  // --- Thorn trees, near: each stage's trees shared out among the kinds, each turned and sized its own way
+  const kinds = TREE_KINDS.flatMap(({ model, share, tall }) => {
+    const part = assets.models[model]?.[model];
+    return part ? [{ part, share, tall }] : [];
   });
+  const total = kinds.reduce((sum, k) => sum + k.share, 0);
+  /** Which kind each tree is: by a fixed spread of its index, so the mix is the same on every run. */
+  const kindOf = (i: number): number => {
+    let pick = ((i * 0.6180339887) % 1) * total;
+    for (const [k, kind] of kinds.entries()) if ((pick -= kind.share) < 0) return k;
+    return 0;
+  };
   const trees = bush.trees;
-  sets.push(
-    new NearSet(trees, (i, matrix) => {
-      const tree = trees[i]!;
-      const h = treeHeight(tree);
-      placing(tree.x, tree.y, tree.turn, h * (0.9 + tree.vary * 0.25), h, h * (0.95 + tree.vary * 0.1), matrix);
-      return 0.8 + tree.vary * 0.3;
-    }, REACH.tree, treePieces, group),
-  );
+  const treeKind = trees.map((_, i) => kindOf(i));
+  const heightOf = (i: number): number => treeHeight(trees[i]!) * kinds[treeKind[i]!]!.tall;
+  const baked: THREE.WebGLRenderTarget[] = [];
+  kinds.forEach(({ part }, k) => {
+    const leafMean = part.pieces.find((p) => /olive|branch/i.test(p.material.name))?.mean;
+    const treePieces = part.pieces.map((piece) => {
+      const leafy = /foliage|branch/i.test(piece.material.name);
+      const cut = piece.material.alphaTest > 0;
+      const material = lit(lookOf(piece.material, cut, smooth), cut ? fading(REACH.tree, 'near', leafLight, '-leaf') : fading(REACH.tree, 'near'));
+      looks.push({ material, token: leafy ? '--acacia' : '--bark', mean: leafy && leafMean ? leafMean : piece.mean });
+      return { geometry: piece.geometry, material };
+    });
+    const these = trees.flatMap((_, i) => (treeKind[i] === k ? [i] : []));
+    if (!these.length) return;
+    sets.push(
+      new NearSet(these.map((i) => trees[i]!), (j, matrix) => {
+        const i = these[j]!;
+        const tree = trees[i]!;
+        const h = heightOf(i);
+        placing(tree.x, tree.y, tree.turn, h * (0.9 + tree.vary * 0.25), h, h * (0.95 + tree.vary * 0.1), matrix);
+        return 0.8 + tree.vary * 0.3;
+      }, REACH.tree, treePieces, group),
+    );
 
-  // --- Thorn trees, far: a card each, always facing the camera, from the picture of the tree
-  const baked = bakeTree(renderer, acacia);
-  const cardLook = new THREE.MeshStandardMaterial({ map: baked.texture, alphaTest: 0.45, roughness: 1, metalness: 0, side: THREE.DoubleSide, name: 'treeCard' });
-  const card = lit(
-    cardLook,
-    fading(REACH.tree, 'far', (shader) => {
-      // Turned about its upright to face the camera: the instance only places and sizes it. Its light as if from a canopy's top.
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <beginnormal_vertex>',
-          `vec3 cardToEye = cameraPosition - (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-          vec2 cardWay = normalize(cardToEye.xz + vec2(1e-4));
-          vec3 objectNormal = normalize(vec3(cardWay.x * 0.6, 1.0, cardWay.y * 0.6));`,
-        )
-        .replace('#include <begin_vertex>', 'vec3 transformed = vec3(cardWay.y, 0.0, -cardWay.x) * position.x + vec3(0.0, position.y, 0.0);');
-      // Darker under the canopy, where the sun does not reach.
-      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.25, 0.85, vMapUv.y));');
-    }),
-  );
-  looks.push({ material: card, token: '--acacia', mean: foliage ?? new THREE.Color(0.05, 0.08, 0.02) });
-  if (trees.length) {
-    const cards = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 1).translate(0, 0.5, 0), card, trees.length);
-    const tints = new THREE.InstancedBufferAttribute(new Float32Array(trees.length * 3), 3);
-    trees.forEach((tree, i) => {
-      const h = treeHeight(tree);
+    // --- Thorn trees, far: a card each, always facing the camera, from a picture of the tree
+    const picture = bakeTree(renderer, part);
+    baked.push(picture);
+    const cardLook = new THREE.MeshStandardMaterial({ map: picture.texture, alphaTest: 0.45, roughness: 1, metalness: 0, side: THREE.DoubleSide, name: 'treeCard' });
+    const card = lit(
+      cardLook,
+      fading(REACH.tree, 'far', (shader) => {
+        // Turned about its upright to face the camera: the instance only places and sizes it. Its light as if from a canopy's top.
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <beginnormal_vertex>',
+            `vec3 cardToEye = cameraPosition - (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            vec2 cardWay = normalize(cardToEye.xz + vec2(1e-4));
+            vec3 objectNormal = normalize(vec3(cardWay.x * 0.6, 1.0, cardWay.y * 0.6));`,
+          )
+          .replace('#include <begin_vertex>', 'vec3 transformed = vec3(cardWay.y, 0.0, -cardWay.x) * position.x + vec3(0.0, position.y, 0.0);');
+        // Darker under the canopy, where the sun does not reach.
+        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.25, 0.85, vMapUv.y));');
+      }),
+    );
+    looks.push({ material: card, token: '--acacia', mean: leafMean ?? new THREE.Color(0.05, 0.08, 0.02) });
+    const cards = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 1).translate(0, 0.5, 0), card, these.length);
+    const tints = new THREE.InstancedBufferAttribute(new Float32Array(these.length * 3), 3);
+    these.forEach((i, j) => {
+      const tree = trees[i]!;
+      const h = heightOf(i);
       // Mirrored at random, so the cards are not all the same tree.
       spot.position.set(tree.x, 0, tree.y);
       spot.rotation.set(0, 0, 0);
       spot.scale.set(h * (tree.vary > 0.5 ? 1 : -1) * (0.9 + tree.vary * 0.25), h, h);
       spot.updateMatrix();
-      cards.setMatrixAt(i, spot.matrix);
-      tints.setXYZ(i, 0.8 + tree.vary * 0.3, 0.8 + tree.vary * 0.3, 0.8 + tree.vary * 0.3);
+      cards.setMatrixAt(j, spot.matrix);
+      tints.setXYZ(j, 0.8 + tree.vary * 0.3, 0.8 + tree.vary * 0.3, 0.8 + tree.vary * 0.3);
     });
     cards.instanceColor = tints;
     cards.computeBoundingSphere();
     group.add(cards);
-  }
+  });
 
   // --- The shadows under the trees: a soft, dappled patch on the ground, thrown away from the sun
   const shadowUniforms = { sunWay: { value: new THREE.Vector2(0, 1) }, sunLong: { value: 1 }, shadowDark: { value: 0.5 } };
@@ -302,10 +330,11 @@ export function createBush3D(assets: EnvAssets, bush: Scenery, roadRocks: readon
   if (trees.length) {
     const shadows = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2).translate(0, 0.03, 0), shadowLook, trees.length);
     trees.forEach((tree, i) => {
-      const h = treeHeight(tree);
+      const h = heightOf(i);
+      const r = kinds[treeKind[i]!]!.part.radius;
       spot.position.set(tree.x, 0, tree.y);
       spot.rotation.set(0, 0, 0);
-      spot.scale.set(h * 0.92 * acacia.radius, h, h * 0.92 * acacia.radius);
+      spot.scale.set(h * 0.92 * r, h, h * 0.92 * r);
       spot.updateMatrix();
       shadows.setMatrixAt(i, spot.matrix);
     });
@@ -415,7 +444,7 @@ export function createBush3D(assets: EnvAssets, bush: Scenery, roadRocks: readon
       shadowUniforms.shadowDark.value = shadow;
     },
     dispose() {
-      baked.dispose();
+      for (const picture of baked) picture.dispose();
       group.traverse((object) => {
         const mesh = object as THREE.InstancedMesh;
         if (mesh.isInstancedMesh) mesh.dispose();
