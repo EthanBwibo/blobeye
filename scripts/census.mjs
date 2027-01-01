@@ -3,7 +3,7 @@
  * What the stage's draw calls are: runs `?bench=<stage>&light=<light>` on the development server in a
  * headless Chrome, and every few seconds of the run asks the world to draw its view again and count each
  * draw by what was drawn (`census` in src/game/world.ts). Prints the mean over the samples, by kind and by
- * owner (stage, surround, car, ghost, cockpit, animal), as Markdown. Nothing is kept.
+ * owner (stage, surround, car, ghost, animal), as Markdown. Nothing is kept.
  *
  *   node scripts/census.mjs [--case naivasha:dusk] [--size 1366x768] [--every 4]
  */
