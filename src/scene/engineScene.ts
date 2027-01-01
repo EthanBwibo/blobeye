@@ -12,7 +12,7 @@ import {
   type HeaderMode,
 } from '../engine/model';
 import { CAR_CENTRE, ENGINE_BAY } from '../car/model';
-import { DRIVE_OFF_SHEET, ENGINE_FIRST_SHEET, NARROW_WIDTH, cameraAt, cameraDistanceScale, diveDepth, narrowCentre, smoothstep } from './camera';
+import { DRIVE_OFF_SHEET, ENGINE_FIRST_SHEET, NARROW_WIDTH, SPECS_SHEET, cameraAt, cameraDistanceScale, diveDepth, narrowCentre, smoothstep, wideShift } from './camera';
 import { createSiteCar } from './siteCar';
 import { lightStudio } from './studio';
 import { XRAY_LAYER, createDrivetrain } from './drivetrainScene';
@@ -26,8 +26,11 @@ export interface EngineScene {
   /** Draw one frame. `sheet` is the scroll position in sheets of the story; `xray` is how far the X-ray has come on, 0 to 1. */
   render(dt: number, sheet: number, xray?: number): void;
   setHeaders(mode: HeaderMode): void;
-  /** `clear` is the share of a narrow screen left above the notes; omit it to keep the last value. */
-  resize(clear?: number | null): void;
+  /**
+   * `clear` is the share of a narrow screen left above the notes, and `notesRight` how far across a wide one the
+   * notes reach, in pixels. Omit either to keep its last value.
+   */
+  resize(clear?: number | null, notesRight?: number | null): void;
   applyTheme(): void;
   /** Hold the car at a fixed angle (radians) instead of the slow hero turn. `null` lets it turn again. */
   holdTurn(angle: number | null): void;
@@ -281,14 +284,16 @@ export function createEngineScene(
   let height = 1;
   let narrow = false;
   let clearAbove = 0.56;
+  let notesEdge = 0;
   const pointer = { x: 0, y: 0 };
   const first = cameraAt(0);
   const cam = { position: v(...first.position), target: v(...first.target), fov: first.fov };
   const want = { position: v(0, 0, 0), target: v(0, 0, 0) };
   const scratch = v(0, 0, 0);
 
-  function resize(clear?: number | null): void {
+  function resize(clear?: number | null, notesRight?: number | null): void {
     if (clear != null) clearAbove = clear;
+    if (notesRight != null) notesEdge = notesRight;
     width = window.innerWidth;
     height = window.innerHeight;
     narrow = width <= NARROW_WIDTH;
@@ -297,7 +302,7 @@ export function createEngineScene(
     camera.aspect = width / height;
     // Shift the picture off-centre so the engine sits clear of the notes.
     if (narrow) camera.setViewOffset(width, height, 0, height * (0.5 - narrowCentre(clearAbove)), width, height);
-    else camera.setViewOffset(width, height, -width * 0.2, height * 0.04, width, height);
+    else camera.setViewOffset(width, height, -wideShift(width, notesEdge), height * 0.04, width, height);
     camera.updateProjectionMatrix();
   }
   window.addEventListener('pointermove', (e) => {
@@ -336,11 +341,19 @@ export function createEngineScene(
   /**
    * The car's swing on the opening sheet, in radians: the heading it swings about, turned to show more of its side
    * than the other whole-car sheets do, how far either way it goes, how fast the swing goes round, and how much
-   * further back the camera stands for it on a phone.
+   * further back the camera stands for it on a phone. The car comes back to `about` on the Safari sheet, before it leaves.
    */
   const HERO_SWING = { about: -0.28, reach: 0.12, speed: 0.22, narrowRoom: 0.16 };
-  /** The angle the car turns to before it leaves, and how it gathers speed. */
-  const AWAY_ANGLE = 2.4;
+  /**
+   * On a phone, how much further back the camera stands for the X-ray, where the car and its labels are wider than
+   * the engine, and how far it slides towards the nose, so the labels out past the nose stay on the screen.
+   */
+  const XRAY_NARROW = { room: 0.12, slide: 1.1 };
+  /**
+   * The angle the car turns to before it leaves, and how it gathers speed. From `HERO_SWING.about` it turns to its
+   * left, showing its side, and drives straight away from the camera: never round through head on.
+   */
+  const AWAY_ANGLE = -2.4;
   const TURN_TIME = 1.4;
   const PULL_AWAY = 9;
   const range = (x: number, from: number, to: number) => smoothstep(Math.min(1, Math.max(0, (x - from) / (to - from))));
@@ -351,8 +364,15 @@ export function createEngineScene(
     want.position.set(...view.position);
     want.target.set(...view.target);
     // On a phone the opening sheet's car, turned to show its side, is longer across than the engine: stand back a little.
-    const heroRoom = narrow ? 1 + HERO_SWING.narrowRoom * (1 - range(sheet, 0, 0.3)) * (1 - xray) : 1;
-    want.position.sub(want.target).multiplyScalar(cameraDistanceScale(camera.aspect, narrow, clearAbove) * heroRoom).add(want.target);
+    // The X-ray's car, side on with its labels, is wider still.
+    const room = narrow ? 1 + HERO_SWING.narrowRoom * (1 - range(sheet, 0, 0.3)) * (1 - xray) + XRAY_NARROW.room * xray : 1;
+    want.position.sub(want.target).multiplyScalar(cameraDistanceScale(camera.aspect, narrow, clearAbove) * room).add(want.target);
+    if (narrow && xray > 0) {
+      // Slide to the camera's left, which on the X-ray is towards the car's nose.
+      scratch.subVectors(want.target, want.position).cross(camera.up).setLength(XRAY_NARROW.slide * xray);
+      want.position.sub(scratch);
+      want.target.sub(scratch);
+    }
 
     const ease = reducedMotion ? 1 : 1 - Math.exp(-dt * 4.5);
     cam.position.lerp(want.position, ease);
@@ -400,7 +420,9 @@ export function createEngineScene(
     pace = travelled < 90 ? PULL_AWAY * driving : 0;
     carGone = travelled > OUT_OF_SIGHT;
     carLeaving = !reducedMotion && !parked && driving > 0.2;
-    const heading = sheet < ENGINE_FIRST_SHEET ? unwound * (1 - range(sheet, 0, 0.4)) * (1 - xray) : AWAY_ANGLE * range(leaving, 0, TURN_TIME);
+    // On the way to the Safari sheet it comes round to the opening sheet's three-quarter view, then turns away from there.
+    const poised = HERO_SWING.about * range(sheet, SPECS_SHEET, DRIVE_OFF_SHEET);
+    const heading = sheet < ENGINE_FIRST_SHEET ? unwound * (1 - range(sheet, 0, 0.4)) * (1 - xray) : poised + (AWAY_ANGLE - poised) * range(leaving, 0, TURN_TIME);
     rig.rotation.y = heldTurn ?? heading;
     rig.position.set(carCentre.x + Math.sin(rig.rotation.y) * travelled, carCentre.y, carCentre.z + Math.cos(rig.rotation.y) * travelled);
     car.setRolled(travelled / CAR_SCALE);

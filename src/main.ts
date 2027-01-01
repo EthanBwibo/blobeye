@@ -19,7 +19,7 @@ import { PART_NAMES, PART_TAGS, type EnginePart } from './scene/engineParts';
 import { bindControls } from './ui/controls';
 import { initIntro } from './ui/intro';
 import { initRallyGate } from './ui/rallyGate';
-import { clearFraction, initNotes, trackDockHeight } from './ui/layout';
+import { clearFraction, initNotes, notesRight, trackDockHeight } from './ui/layout';
 import { updateReadouts } from './ui/readouts';
 import { createPerfOverlay } from './ui/perfOverlay';
 import { initScroll } from './ui/scroll';
@@ -83,7 +83,7 @@ if (scene) {
   // In development only: lets a script pose the car for screenshots.
   if (import.meta.env.DEV) Object.assign(window, { holdTurn: s.holdTurn });
   // The drawing sits in the space the notes and dock leave, so re-measure when either changes size.
-  const fit = () => s.resize(clearFraction());
+  const fit = () => s.resize(clearFraction(), notesRight());
   window.addEventListener('resize', fit);
   trackDockHeight(fit);
   void document.fonts?.ready.then(fit);
