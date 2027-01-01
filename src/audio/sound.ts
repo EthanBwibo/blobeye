@@ -105,7 +105,7 @@ interface Starting {
 }
 
 /**
- * The car's sound, from recordings: the engine starting, then running as loops recorded at five speeds,
+ * The car's sound, from recordings: the engine starting, then running as loops recorded at six speeds,
  * cross-faded by the revs and each played in stretches from random points of it, and on a stage the tyres (placed where the wheels are, as the camera hears them)
  * and the wind. The numbers are in `mix.ts`; the files, and how they were made, in `public/sound/CREDITS.md`
  * and `scripts/sounds.mjs`. Nothing is fetched until the page is first touched, nor decoded until the sound
