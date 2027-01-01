@@ -41,14 +41,16 @@ const KEY = { at: [60, 90, 70], intensity: 0.9 } as const;
 const RIM = { at: [-70, 50, -80], intensity: 1.4 } as const;
 
 /**
- * How strongly each look shows in the X-ray, where not fully. The lamps' insides and the metal (the intercooler's
- * fins, the grille's mesh) are packed so tight that their edges pile up into a smudge.
+ * How strongly each look shows in the X-ray, where not fully. The body's shell is the outline; the wheels and the
+ * glasshouse are fainter. Left out: the lamps' insides and the metal (the intercooler's fins, the grille's mesh, the
+ * exhaust), packed so tight that their edges pile up into a smudge, and the rough plastic underneath, which only
+ * crosses the drivetrain.
  */
-const XRAY_STRENGTH: Readonly<Record<string, number>> = { headlamp: 0, amber: 0, metal: 0.15 };
+const XRAY_STRENGTH: Readonly<Record<string, number>> = { headlamp: 0, amber: 0, metal: 0, matte: 0, glass: 0.25, black: 0.4, tail: 0.4, tyre: 0.55, gold: 0.5 };
 
 /**
- * The X-ray: each surface drawn faintly face on and strongly where it turns away from the eye, so the car reads
- * as its own outlines and edges, the inside ones too.
+ * The X-ray: each surface drawn only where it turns away from the eye, with no fill face on, so the car reads as
+ * its own outlines and edges and what is inside it stays clear. The far side's edges are fainter than the near side's.
  */
 function xrayMaterial(shared: { color: THREE.IUniform<THREE.Color>; opacity: THREE.IUniform<number> }, strength: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -70,7 +72,8 @@ function xrayMaterial(shared: { color: THREE.IUniform<THREE.Color>; opacity: THR
       varying vec3 vView;
       void main() {
         float edge = 1.0 - abs(dot(normalize(vNormal), normalize(vView)));
-        gl_FragColor = vec4(color, strength * opacity * (0.03 + 0.6 * pow(edge, 4.0)));
+        float near = gl_FrontFacing ? 1.0 : 0.3;
+        gl_FragColor = vec4(color, strength * opacity * near * 0.7 * pow(edge, 3.5));
         #include <colorspace_fragment>
       }`,
     transparent: true,
@@ -123,7 +126,7 @@ export function createSiteCar(reducedMotion: boolean, model: Promise<CarModel | 
     for (const mesh of ghosts) mesh.visible = there * amount > 0.002;
     xray.opacity.value = there * amount;
     for (const light of lights) light.intensity = (light.userData.intensity as number) * solid;
-    if (shade) shade.uniforms.opacity!.value = there * (1 - 0.6 * amount);
+    if (shade) shade.uniforms.opacity!.value = there * (1 - 0.85 * amount);
   };
 
   const wear = (model: CarModel): void => {

@@ -11,7 +11,7 @@ import '@fontsource/ibm-plex-mono/latin-500.css';
 import './styles.css';
 import { CarSound } from './audio/sound';
 import { createEngineState, stepEngine } from './engine/model';
-import { DRIVETRAIN } from './car/drivetrain';
+import { DRIVETRAIN, SPLIT_TAGS } from './car/drivetrain';
 import { parsePerfFlags } from './game/perf';
 import { DRIVE_OFF_SHEET, xrayAmount } from './scene/camera';
 import { createEngineScene, type EngineScene } from './scene/engineScene';
@@ -41,22 +41,19 @@ const loadingLabel = document.getElementById('carLoading')!;
 initNotes();
 // The names on the X-ray sheet's drawing come from the same list as the parts themselves.
 const xraySheet = document.getElementById('xraySheet');
-const partLabels = (xraySheet ? DRIVETRAIN : []).map((part) => {
+const tag = (className: string, text: string): HTMLElement => {
   const label = document.createElement('div');
-  label.className = 'tag part';
-  label.textContent = part.label;
+  label.className = className;
+  label.textContent = text;
   canvas.parentElement!.append(label);
   return label;
-});
+};
+const partLabels = (xraySheet ? DRIVETRAIN : []).map((part) => tag('tag part', part.label));
+// The front's and the rear's share of the drive, named on the torque's flow.
+const splitLabels = (xraySheet ? SPLIT_TAGS : []).map((split) => tag('tag split', split.label));
 // The names of the turbo, intercooler, intake manifold and timing belt cover, each shown on the engine sheets that show it.
 const enginePartLabels = {} as Record<EnginePart, HTMLElement>;
-for (const name of PART_NAMES) {
-  const label = document.createElement('div');
-  label.className = 'tag part engine';
-  label.textContent = PART_TAGS[name].label;
-  canvas.parentElement!.append(label);
-  enginePartLabels[name] = label;
-}
+for (const name of PART_NAMES) enginePartLabels[name] = tag('tag part engine', PART_TAGS[name].label);
 
 // Every sheet has a number in the story, which the camera follows.
 const allSheets = Array.from(document.querySelectorAll<HTMLElement>('.view'));
@@ -66,11 +63,11 @@ window.addEventListener('resize', () => (sheets = visibleSheets(allSheets)));
 // The drawing needs WebGL. Without it the notes and readouts still work.
 let scene: EngineScene | null = null;
 try {
-  scene = createEngineScene(canvas, state, { cylinders: cylinderLabels, front: frontLabel, loading: loadingLabel, parts: partLabels, engineParts: enginePartLabels }, reducedMotion);
+  scene = createEngineScene(canvas, state, { cylinders: cylinderLabels, front: frontLabel, loading: loadingLabel, parts: partLabels, splits: splitLabels, engineParts: enginePartLabels }, reducedMotion);
 } catch (err) {
   console.warn('3D drawing unavailable:', err);
   document.getElementById('nogl')!.hidden = false;
-  for (const label of [...cylinderLabels, frontLabel, loadingLabel, ...partLabels, ...Object.values(enginePartLabels)]) label.hidden = true;
+  for (const label of [...cylinderLabels, frontLabel, loadingLabel, ...partLabels, ...splitLabels, ...Object.values(enginePartLabels)]) label.hidden = true;
 }
 
 bindControls(state, {
