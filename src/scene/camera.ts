@@ -114,6 +114,15 @@ export function diveDepth(sheet: number): number {
 /** Below this width the notes sit under the drawing instead of beside it. */
 export const NARROW_WIDTH = 760;
 
+/**
+ * How far right of centre to draw the picture on a wide screen, in pixels: a fifth of the width, or further where
+ * the notes, reaching `notesRight` pixels across, take more than two fifths of it, so the picture centres in the space
+ * they leave. That is a short, wide screen such as a phone on its side.
+ */
+export function wideShift(width: number, notesRight: number): number {
+  return Math.max(width * 0.2, notesRight / 2);
+}
+
 /** On a narrow screen the engine and its exhaust need a space about this tall, as a share of the width. */
 const NARROW_DRAWING_HEIGHT = 0.8;
 
