@@ -15,11 +15,14 @@ import { onBoard, type CameraMode, type Place } from './chase';
 import type { CarState } from './handling';
 import { VERGE, branchParts, groundAt, roomAt, type Species } from './hazards';
 import { SKIES, type Light } from './light';
-import { NAIVASHA_BUSH, RUN_OUT, growScenery, roadFrame, scatter, type BushMix } from './scenery';
+import { NAIVASHA_BUSH, RUN_OUT, growGrass, growScenery, roadFrame, scatter, type BushMix } from './scenery';
 import type { GhostPose } from './ghost';
 import { KERB_WIDTH, placeAt, type Stage } from './stage';
 import { QUALITY, drawnRatio, type QualityLevel } from './quality';
 import { createPost } from './post';
+import { photoSky, skyFor, type EnvAssets, type SurfaceMaps, type SurfaceName } from './envAssets';
+import { createBush3D, type Bush3D } from './bush3d';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 /** The car is drawn this long, in metres. */
 export const CAR_LENGTH = 4.6;
@@ -87,6 +90,8 @@ export interface WorldOptions {
   quality?: QualityLevel;
   /** The car's model (`loadCarModel`). Without it the stage draws the drawing's car. */
   car?: CarModel | null;
+  /** The scenery from real assets (`loadEnvAssets`). Without it the stage draws its own simple bush and ground. */
+  env?: EnvAssets | null;
 }
 
 export interface World {
@@ -315,26 +320,132 @@ const MIRROR_GLSL = `
 `;
 
 /**
- * Have the headlights light a material: it is drawn this many times brighter where they fall, at most. With
- * a `surface`, it also has the grain of the ground (`SURFACES`); `mirrored`, the water's reflection.
+ * A ground drawn from real maps (`envAssets.ts`), tiled by where each point is, `tile` metres a repeat: each
+ * sampled twice, at two sizes and turned, blended by a slow noise, so the repeat never shows. A `patch` of a
+ * second ground shows through in places, a noise's worth. With `normals`, the maps' bumps catch the light near
+ * the camera. `ragged` is the half width of a strip whose edges fray into what is beside it, over its last metre.
  */
-function litByLamps<M extends THREE.Material>(material: M, gain: number | 'reflector' = 3.2, surface?: Surface, mirrored = false): M {
+interface GroundLook {
+  main: SurfaceMaps;
+  tile: number;
+  patch?: { maps: SurfaceMaps; tile: number; share: number };
+  normals: boolean;
+  ragged?: number;
+  /** How much stronger than the photograph's its light and shade are drawn (1 as it is), and how much its colour wanders over tens of metres. */
+  contrast: number;
+  vary: number;
+  /** How much of its colour is kept (1 all of it): the murram toned down from the photograph's orange toward brown. */
+  saturation?: number;
+}
+
+const GROUND_GLSL = (look: GroundLook) => `
+  uniform sampler2D groundDiff;
+  uniform sampler2D groundNr;
+  uniform vec3 groundMean;
+  ${look.patch ? 'uniform sampler2D patchDiff;\nuniform sampler2D patchNr;\nuniform vec3 patchMean;' : ''}
+  varying float vAcross;
+  float groundBlend;
+  float groundPatch;
+  float groundNear;
+  // Both samples only where the two sizes meet: most of the ground is wholly one or the other.
+  vec4 groundTwo(sampler2D map, vec2 p, float tile) {
+    vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
+    vec4 seen;
+    if (groundBlend <= 0.0) seen = texture2D(map, vec2(p.x, -p.y) / tile);
+    else if (groundBlend >= 1.0) seen = texture2D(map, vec2(q.x, -q.y) / (tile * 1.93) + 0.37);
+    else seen = mix(texture2D(map, vec2(p.x, -p.y) / tile), texture2D(map, vec2(q.x, -q.y) / (tile * 1.93) + 0.37), groundBlend);
+    return seen;
+  }
+`;
+const GROUND_COLOUR = (look: GroundLook) => `
+  #include <color_fragment>
+  {
+    vec2 p = vLampWorld.xz;
+    ${
+      look.ragged
+        ? `float fray = (abs(vAcross) - ${(look.ragged - 1).toFixed(2)}) + (revealNoise(p * 3.3) * 0.55 + revealNoise(p * 0.9 + 4.0) * 0.45 - 0.5) * 1.4;
+    if (fray > 0.55) discard;`
+        : ''
+    }
+    groundBlend = smoothstep(0.3, 0.7, revealNoise(p * 0.043));
+    groundNear = 1.0 - smoothstep(18.0, 60.0, distance(vLampWorld, cameraPosition));
+    vec3 albedo = groundTwo(groundDiff, p, ${look.tile.toFixed(2)}).rgb / groundMean;
+    ${
+      look.patch
+        ? `groundPatch = smoothstep(${(1 - look.patch.share).toFixed(2)} - 0.12, ${(1 - look.patch.share).toFixed(2)} + 0.12, revealNoise(p * 0.028 + 9.0) * 0.75 + revealNoise(p * 0.19) * 0.25);
+    if (groundPatch > 0.0) albedo = mix(albedo, groundTwo(patchDiff, p, ${look.patch.tile.toFixed(2)}).rgb / patchMean, groundPatch);`
+        : ''
+    }
+    // The maps' light and shade a little stronger than the photograph's, and a slow change of colour over tens
+    // of metres, as the ground is never one colour.
+    albedo = max(mix(vec3(1.0), albedo, ${look.contrast.toFixed(2)}), 0.0);
+    diffuseColor.rgb *= albedo * (${(1 - look.vary).toFixed(2)} + ${(2 * look.vary).toFixed(2)} * revealNoise(mat2(0.6, 0.8, -0.8, 0.6) * p * 0.012 + 3.0));
+    ${look.saturation !== undefined ? `diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, ${look.saturation.toFixed(2)});` : ''}
+  }
+`;
+/** Near the camera only: farther off the bumps and the shine are too small to see, and cost as much. */
+const GROUND_ROUGHNESS = (look: GroundLook) => `
+  #include <roughnessmap_fragment>
+  vec3 groundNrAt = vec3(0.5, 0.5, 1.0);
+  if (groundNear > 0.0) {
+    groundNrAt = groundTwo(groundNr, vLampWorld.xz, ${look.tile.toFixed(2)}).rgb;
+    ${look.patch ? `if (groundPatch > 0.0) groundNrAt = mix(groundNrAt, groundTwo(patchNr, vLampWorld.xz, ${look.patch.tile.toFixed(2)}).rgb, groundPatch);` : ''}
+    roughnessFactor = mix(roughnessFactor, clamp(groundNrAt.b * 1.1, 0.78, 1.0), 0.85 * groundNear);
+  }
+`;
+/** The map's normal is x along the map, y up it: the map's up runs to -z on the ground, as its v does. */
+const GROUND_NORMAL = `
+  #include <normal_fragment_maps>
+  if (groundNear > 0.0) {
+    vec2 tipXY = groundNrAt.xy * 2.0 - 1.0;
+    vec3 tip = vec3(tipXY.x, 0.0, -tipXY.y) * 0.8;
+    normal = normalize(normal + (viewMatrix * vec4(tip, 0.0)).xyz * groundNear);
+  }
+`;
+
+interface LampOptions {
+  /** How many times brighter it is drawn where the headlights fall, at most; or a reflector's gain. */
+  gain?: number | 'reflector';
+  /** The grain of the ground, worked out in the shader (`SURFACES`). */
+  surface?: Surface;
+  /** The ground from real maps instead. */
+  maps?: GroundLook;
+  /** The water's reflection. */
+  mirrored?: boolean;
+  /** An edit of the material's own, after these, and its key. */
+  extra?: { key: string; edit: (shader: THREE.WebGLProgramParametersWithUniforms) => void };
+}
+
+/**
+ * Have the headlights light a material: it is drawn `gain` times brighter where they fall, at most. With a
+ * `surface`, it also has the grain of the ground (`SURFACES`), or with `maps` the real ground; `mirrored`, the
+ * water's reflection.
+ */
+function litByLamps<M extends THREE.Material>(material: M, { gain = 3.2, surface, maps, mirrored = false, extra }: LampOptions = {}): M {
   const gainGlsl = gain === 'reflector' ? 'lampGain' : gain.toFixed(2);
+  const groundUniforms = maps
+    ? {
+        groundDiff: { value: maps.main.diff },
+        groundNr: { value: maps.main.nr },
+        groundMean: { value: maps.main.mean },
+        ...(maps.patch ? { patchDiff: { value: maps.patch.maps.diff }, patchNr: { value: maps.patch.maps.nr }, patchMean: { value: maps.patch.maps.mean } } : {}),
+      }
+    : {};
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, lamp, reveal, gain === 'reflector' ? { lampGain: reflectorGain } : {}, mirrored ? mirror : {});
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLampWorld;').replace(
+    Object.assign(shader.uniforms, lamp, reveal, groundUniforms, gain === 'reflector' ? { lampGain: reflectorGain } : {}, mirrored ? mirror : {});
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vLampWorld;${maps ? '\nattribute float across;\nvarying float vAcross;' : ''}`).replace(
       '#include <project_vertex>',
       `#include <project_vertex>
       vec4 lampWorld = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
         lampWorld = instanceMatrix * lampWorld;
       #endif
-      vLampWorld = (modelMatrix * lampWorld).xyz;`,
+      vLampWorld = (modelMatrix * lampWorld).xyz;${maps ? '\nvAcross = across;' : ''}`,
     );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n${LAMP_GLSL}\n${REVEAL_GLSL}${gain === 'reflector' ? '\nuniform float lampGain;' : ''}${surface ? SURFACE_GLSL(surface) : ''}${mirrored ? '\nuniform sampler2D mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn;' : ''}`,
+        `#include <common>\n${LAMP_GLSL}\n${REVEAL_GLSL}${gain === 'reflector' ? '\nuniform float lampGain;' : ''}${surface ? SURFACE_GLSL(surface) : ''}${maps ? GROUND_GLSL(maps) : ''}${mirrored ? '\nuniform sampler2D mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn;' : ''}`,
       )
       .replace('#include <opaque_fragment>', `outgoingLight *= 1.0 + lampGlow() * ${gainGlsl};\n${mirrored ? MIRROR_GLSL : ''}outgoingLight = revealed(outgoingLight);\n#include <opaque_fragment>`);
     if (surface) {
@@ -342,9 +453,16 @@ function litByLamps<M extends THREE.Material>(material: M, gain: number | 'refle
         .replace('#include <color_fragment>', SURFACE_COLOUR(surface))
         .replace('#include <roughnessmap_fragment>', SURFACE_ROUGHNESS(surface))
         .replace('#include <normal_fragment_maps>', SURFACE_NORMAL(surface));
+    } else if (maps) {
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <color_fragment>', GROUND_COLOUR(maps))
+        .replace('#include <roughnessmap_fragment>', GROUND_ROUGHNESS(maps))
+        .replace('#include <normal_fragment_maps>', maps.normals ? GROUND_NORMAL : '#include <normal_fragment_maps>');
     }
+    extra?.edit(shader);
   };
-  const key = `lamps-${gain}${surface ? `-${Object.values(surface).join('-')}` : ''}${mirrored ? '-mirror' : ''}`;
+  const mapsKey = maps ? `-maps-${maps.tile}-${maps.normals}-${maps.ragged ?? 0}-${maps.contrast}-${maps.vary}-${maps.saturation ?? 1}-${maps.patch ? `${maps.patch.tile}-${maps.patch.share}` : ''}` : '';
+  const key = `lamps-${gain}${surface ? `-${Object.values(surface).join('-')}` : ''}${mapsKey}${mirrored ? '-mirror' : ''}${extra ? `-${extra.key}` : ''}`;
   material.customProgramCacheKey = () => key;
   return material;
 }
@@ -353,6 +471,10 @@ function litByLamps<M extends THREE.Material>(material: M, gain: number | 'refle
 const brightness = (colour: THREE.Color): number => colour.r * 0.2126 + colour.g * 0.7152 + colour.b * 0.0722;
 /** How much of the sky's colour is taken out of the light it throws on the stage (see `relight`). */
 const SKY_GREY = 0.8;
+/** How much of the photographed sky shows over the drawn one, above the horizon's band. */
+const PHOTO_SHARE = 0.85;
+/** How dark the shadows under the trees are at each time of day. */
+const TREE_SHADE: Record<Light, number> = { dawn: 0.4, midday: 0.55, dusk: 0.45, night: 0.18 };
 
 /** Which way the sun is, as it hangs in the sky and as it lights the stage. */
 const SUN = new THREE.Vector3(...SKIES.dusk.sun).normalize();
@@ -379,11 +501,16 @@ function strip(
   const rows = Math.max(1, Math.ceil((to - from) / step));
   const cols = profile.length;
   const points = new Float32Array((rows + 1) * cols * 3);
+  /** How far right of the middle each corner is, for a strip whose edges fray (`GroundLook.ragged`). */
+  const out = new Float32Array((rows + 1) * cols);
   const index: number[] = [];
   for (let i = 0; i <= rows; i++) {
     const distance = from + ((to - from) * i) / rows;
     const { x, y, right } = roadFrame(stage, distance);
-    profile.forEach(([across, height], j) => points.set([x + right[0] * across, height + lift(distance, across), y + right[1] * across], (i * cols + j) * 3));
+    profile.forEach(([across, height], j) => {
+      points.set([x + right[0] * across, height + lift(distance, across), y + right[1] * across], (i * cols + j) * 3);
+      out[i * cols + j] = across;
+    });
     if (i === rows) break;
     for (let j = 0; j < cols - 1; j++) {
       const a = i * cols + j;
@@ -392,6 +519,7 @@ function strip(
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(points, 3));
+  geometry.setAttribute('across', new THREE.BufferAttribute(out, 1));
   geometry.setIndex(index);
   return geometry;
 }
@@ -507,7 +635,12 @@ function hillRing(radius: number, height: number, seed: number): THREE.BufferGeo
   return geometry;
 }
 
-/** The sky: pale at the horizon, deeper overhead, with a low sun and its glow. */
+/**
+ * The sky: pale at the horizon, deeper overhead, with a low sun and its glow. Where the time of day's photographed
+ * sky has come (`skyFor`), it shows over the drawn one above the horizon band: turned so its sun stands where the
+ * stage's does, and stretched up or down so its sun is as high (`photoSun`: the photograph's sun's height and the
+ * stage's, in radians). `photoGrey` takes its colour out, for the light it throws on the stage.
+ */
 function skyMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: {
@@ -517,6 +650,12 @@ function skyMaterial(): THREE.ShaderMaterial {
       sunAt: { value: SUN },
       sunGlow: { value: 1 },
       farShow: reveal.farShow,
+      photo: { value: null as THREE.Texture | null },
+      photoOn: { value: 0 },
+      photoExposure: { value: 1 },
+      photoGrey: { value: 0 },
+      photoTurn: { value: 0 },
+      photoSun: { value: new THREE.Vector2(0.1, 0.1) },
     },
     vertexShader: `
       varying vec3 vWay;
@@ -530,12 +669,28 @@ function skyMaterial(): THREE.ShaderMaterial {
       uniform vec3 sun;
       uniform vec3 sunAt;
       uniform float sunGlow;
+      uniform sampler2D photo;
+      uniform float photoOn;
+      uniform float photoExposure;
+      uniform float photoGrey;
+      uniform float photoTurn;
+      uniform vec2 photoSun;
       varying vec3 vWay;
       ${DITHER_GLSL}
+      vec3 photoAt(vec3 way) {
+        float up = asin(clamp(way.y, -1.0, 1.0));
+        float round = atan(way.z, way.x) + photoTurn;
+        float from = up < photoSun.y
+          ? up * photoSun.x / max(photoSun.y, 0.001)
+          : photoSun.x + (up - photoSun.y) * (1.5708 - photoSun.x) / max(1.5708 - photoSun.y, 0.001);
+        vec3 seen = texture2D(photo, vec2(round * 0.15915494 + 0.5, max(from, 0.004) * 0.31830989 + 0.5)).rgb;
+        return mix(seen, vec3(dot(seen, vec3(0.2126, 0.7152, 0.0722))), photoGrey) * photoExposure;
+      }
       void main() {
         if (hiddenFar()) discard;
         vec3 way = normalize(vWay);
         vec3 tone = mix(haze, top, smoothstep(0.02, 0.55, way.y));
+        if (photoOn > 0.0) tone = mix(tone, photoAt(way), photoOn * smoothstep(0.0, 0.2, way.y));
         float near = max(0.0, dot(way, sunAt));
         tone = mix(tone, sun, 0.5 * pow(near, 28.0) + smoothstep(0.9988, 0.9993, near));
         // The disc itself brighter than white, so it glows.
@@ -567,6 +722,10 @@ function dustMaterial(): THREE.ShaderMaterial {
         vFade = fade * smoothstep(1.5, 6.0, away);
         gl_PointSize = min(width * pixels / away, pixels * 0.55);
         gl_Position = projectionMatrix * seen;
+        // Tested as if at its nearest, half its width nearer: a puff is drawn all at one depth, and the ground,
+        // which writes its depth, would cut off its lower half in a straight line.
+        vec4 nearest = projectionMatrix * vec4(seen.xy, min(seen.z + width * 0.5, -0.6), 1.0);
+        gl_Position.z = nearest.z / nearest.w * gl_Position.w;
       }`,
     fragmentShader: `
       uniform vec3 color;
@@ -703,12 +862,15 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
    * reflection, which shows only what stands over it.
    */
   const onGround = new Set<THREE.Material>();
-  const ground = (surface: Surface, options: THREE.MeshStandardMaterialParameters = {}, mirrored = false) => {
+  const env = options.env ?? null;
+  /** The real ground for a surface, where the scenery has come (`envAssets.ts`); else its grain, worked out in the shader. */
+  const realGround = (main: SurfaceName, tile: number, extra: Partial<GroundLook> = {}): GroundLook | undefined =>
+    env ? { main: env.surfaces[main], tile, normals: quality !== 'lite', contrast: 1.2, vary: 0.14, ...extra } : undefined;
+  const patchOf = (name: SurfaceName, tile: number, share: number): GroundLook['patch'] => (env && quality !== 'lite' ? { maps: env.surfaces[name], tile, share } : undefined);
+  const ground = (surface: Surface, options: THREE.MeshStandardMaterialParameters = {}, mirrored = false, maps?: GroundLook) => {
     const material = litByLamps(
       new THREE.MeshStandardMaterial({ roughness: surface.roughness, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, ...options }),
-      3.2,
-      surface,
-      mirrored,
+      maps ? { maps } : { surface, mirrored },
     );
     onGround.add(material);
     return material;
@@ -717,13 +879,14 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     sky: skyMaterial(),
     farHills: dithered(far({ fog: false, depthWrite: false, side: THREE.DoubleSide })),
     nearHills: dithered(far({ fog: false, depthWrite: false, side: THREE.DoubleSide })),
-    savannah: ground(SURFACES.grass),
-    verge: ground(SURFACES.gravel),
-    road: ground(SURFACES.gravel),
-    ruts: ground(SURFACES.gravel, { transparent: true, opacity: 0.2 }),
+    savannah: ground(SURFACES.grass, {}, false, realGround('grass', 3.2, { patch: patchOf('dirt', 3.4, 0.32), contrast: 1.7, vary: 0.24 })),
+    verge: ground(SURFACES.gravel, {}, false, realGround('laterite', 2.6, { ragged: stage.halfWidth + 0.9, saturation: 0.85 })),
+    road: ground(SURFACES.gravel, {}, false, realGround('road', 3.4, { ragged: stage.halfWidth, saturation: 0.72 })),
+    washout: ground(SURFACES.gravel, {}, false, realGround('laterite', 2.6)),
+    ruts: ground(SURFACES.gravel, { transparent: true, opacity: env ? 0.32 : 0.2 }, false, realGround('laterite', 2.2, { saturation: 0.72 })),
     paperLine: ground(SURFACES.paint),
     inkLine: ground(SURFACES.paint),
-    berm: flat(),
+    berm: env ? litByLamps(new THREE.MeshStandardMaterial({ roughness: 1 }), { maps: realGround('laterite', 2.2, { normals: false, saturation: 0.85 }) }) : flat(),
     trunk: flat(),
     canopy: flat(),
     rock: flat({ roughness: 0.8 }),
@@ -746,7 +909,7 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     ostrichPale: flat(),
     flamingo: flat(),
     flamingoDark: flat(),
-    grass: ground(SURFACES.grass),
+    grass: ground(SURFACES.grass, {}, false, realGround('grass', 2.6, { patch: patchOf('dirt', 3.0, 0.42), contrast: 2.3, vary: 0.26 })),
     sand: ground(SURFACES.sand),
     sandRipple: ground(SURFACES.sand, { transparent: true, opacity: 0.35 }),
     mud: ground(SURFACES.mud),
@@ -756,19 +919,29 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     kerbWhite: ground(SURFACES.paint),
     marker: flat({ roughness: 0.6 }),
     // The reflectors on the markers: they flash back at the headlights, and glow with it at night.
-    reflector: litByLamps(new THREE.MeshStandardMaterial({ roughness: 0.4 }), 'reflector'),
+    reflector: litByLamps(new THREE.MeshStandardMaterial({ roughness: 0.4 }), { gain: 'reflector' }),
     wire: new THREE.LineBasicMaterial(),
     dust: dustMaterial(),
   };
-  /** Everything the sun and the sky light. */
+  /** Everything the sun and the sky light (and the bush from real models, once it is grown below). */
   const litMaterials = Object.values(mat).filter((m): m is THREE.MeshStandardMaterial => m instanceof THREE.MeshStandardMaterial);
   let layer = -30;
+  let roadLaid = false;
   /** Add something that is behind or under everything else. Each is drawn over the one before. */
   const backdrop = (geometry: THREE.BufferGeometry, material: THREE.Material, parent: THREE.Object3D = scene): THREE.Mesh => {
     if (!geometry.hasAttribute('normal')) geometry.computeVertexNormals();
     const mesh = new THREE.Mesh(geometry, material);
     mesh.renderOrder = layer++;
     mesh.frustumCulled = false;
+    // Laid on the ground after the road: each a step nearer than what was laid before it, so the depth written
+    // under it does not hide it, and, where it is solid, writing its own, so the plain is not drawn over it.
+    if (parent !== surround && roadLaid && !onTop.has(material)) {
+      onTop.add(material);
+      material.polygonOffset = true;
+      material.polygonOffsetFactor = -1;
+      material.polygonOffsetUnits = -2 * onTop.size;
+      material.depthWrite = !material.transparent;
+    }
     parent.add(mesh);
     return mesh;
   };
@@ -778,8 +951,8 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   scene.add(surround);
   backdrop(new THREE.SphereGeometry(1500, 32, 16), mat.sky, surround);
   backdrop(hillRing(1300, 130, 11), mat.farHills, surround);
-  backdrop(hillRing(1000, 62, 29), mat.nearHills, surround);
-  backdrop(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), mat.savannah, surround);
+  const hills = backdrop(hillRing(1000, 62, 29), mat.nearHills, surround);
+  const plain = backdrop(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), mat.savannah, surround);
 
   // --- The road: red murram with a darker verge, and broken ruts so its speed shows
   const half = stage.halfWidth;
@@ -793,12 +966,36 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   const lay = (begin: number, end: number, profile: readonly (readonly [number, number])[], step = 4) => strip(stage, begin, end, profile, step, rise);
   // Each crest's own earth, so the raised road does not hang in the air
   for (const crest of crests) {
-    if (crest.height > 0) backdrop(lay(crest.at - crest.reach, crest.at + crest.reach, [[-half - 10, 0], [-half - 0.9, 0], [half + 0.9, 0], [half + 10, 0]], 2), mat.savannah);
+    if (crest.height > 0) backdrop(lay(crest.at - crest.reach, crest.at + crest.reach, [[-half - 10, 0], [-half - 0.9, 0], [half + 0.9, 0], [half + 10, 0]], 2).translate(0, -0.04, 0), mat.savannah);
   }
   // The grass verge: where the grip starts to go (see `VERGE` in hazards.ts).
-  backdrop(joined([lay(from, to, across(-half - VERGE.grass - 1, -half - 0.6)), lay(from, to, across(half + 0.6, half + VERGE.grass + 1))]), mat.grass);
-  backdrop(lay(from, to, across(-half - 0.9, half + 0.9)), mat.verge);
-  backdrop(lay(from, to, across(-half, half)), mat.road);
+  const grassBand = backdrop(joined([lay(from, to, across(-half - VERGE.grass - 1, -half - 0.6)), lay(from, to, across(half + 0.6, half + VERGE.grass + 1))]), mat.grass);
+  // Only under the road's frayed edges, not all the way under it, where it would be drawn for nothing.
+  const vergeBand = backdrop(joined([lay(from, to, across(-half - 0.9, -half + 1.3)), lay(from, to, across(half - 1.3, half + 0.9))]), mat.verge);
+  const roadBand = backdrop(lay(from, to, across(-half, half)), mat.road);
+  // The ground is drawn top first, so what is under the road is not drawn at all: the road, then the grass and
+  // the verge beside it, each a step farther back, then the plain behind them all, last of the opaque things.
+  // What lies on the road (lines, ruts, patches) is drawn after it, a step nearer, and writes no depth.
+  // Just after the sky and the hills, which write no depth.
+  roadBand.renderOrder = hills.renderOrder + 0.1;
+  grassBand.renderOrder = hills.renderOrder + 0.2;
+  vergeBand.renderOrder = hills.renderOrder + 0.3;
+  plain.renderOrder = 50;
+  // And a little below the strips, as the step back alone does not keep it under them on every GPU.
+  plain.position.y = -0.08;
+  const onTop = new Set<THREE.Material>();
+  const stepBack = (material: THREE.Material, steps: number, writes: boolean) => {
+    material.polygonOffset = steps !== 0;
+    material.polygonOffsetFactor = Math.sign(steps);
+    material.polygonOffsetUnits = steps * 2;
+    material.depthWrite = writes;
+  };
+  stepBack(mat.road, 0, true);
+  stepBack(mat.grass, 2, true);
+  stepBack(mat.verge, 1, true);
+  stepBack(mat.savannah, 4, true);
+  for (const m of [mat.road, mat.grass, mat.verge, mat.savannah]) onTop.add(m);
+  roadLaid = true;
   // Start line, and a chequered finish
   const square = half / 4;
   backdrop(
@@ -838,7 +1035,7 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
       backdrop(joined(puddles), mat.puddle);
     } else if (kind === 'washout') {
       // Gullies cut across the road by water, none quite all the way.
-      backdrop(lay(a, b, across(-half, half), 1), mat.verge);
+      backdrop(lay(a, b, across(-half, half), 1), mat.washout);
       const cuts: THREE.BufferGeometry[] = [];
       for (let d = a + 0.5; d < b - 0.5; d += 1.8 + random()) cuts.push(lay(d, d + 0.6 + random() * 0.5, across(-half * (0.7 + random() * 0.3), half * (0.6 + random() * 0.4)), 0.3));
       backdrop(joined(cuts), mat.gully);
@@ -915,32 +1112,41 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     });
     scene.add(mesh);
   };
-  const trunkHeight = (r: number) => 2.4 + r * 0.7;
-  many(new THREE.CylinderGeometry(0.1, 0.17, 1, 5, 1, true).translate(0, 0.5, 0), mat.trunk, bush.trees, (tree) => {
-    spot.position.set(tree.x, 0, tree.y);
-    spot.rotation.y = tree.turn;
-    spot.scale.set(1 + tree.r * 0.3, trunkHeight(tree.r), 1 + tree.r * 0.3);
-    return 0.85 + tree.vary * 0.2;
-  });
-  // A thorn tree's crown is flat on top and wider than it is tall.
-  many(new THREE.CylinderGeometry(1, 0.3, 0.34, 8).translate(0, 0.17, 0), mat.canopy, bush.trees, (tree) => {
-    spot.position.set(tree.x, trunkHeight(tree.r) - 0.25, tree.y);
-    spot.rotation.y = tree.turn;
-    spot.scale.set(tree.r, tree.r * (0.7 + tree.vary * 0.3), tree.r * (0.85 + tree.vary * 0.15));
-    return 0.84 + tree.vary * 0.22;
-  });
-  many(new THREE.IcosahedronGeometry(1, 0).scale(1, 0.62, 1).translate(0, 0.3, 0), mat.rock, [...bush.rocks, ...stage.rocks.map((rock, i) => ({ ...rock, turn: i * 2.4, vary: 0.5 }))], (rock) => {
-    spot.position.set(rock.x, 0, rock.y);
-    spot.rotation.y = rock.turn;
-    spot.scale.set(rock.r * (0.8 + rock.vary * 0.5), rock.r * (0.7 + rock.vary * 0.5), rock.r);
-    return 0.86 + rock.vary * 0.2;
-  });
-  many(new THREE.ConeGeometry(1, 1, 5, 1, true).translate(0, 0.5, 0), mat.tuft, bush.tufts, (tuft) => {
-    spot.position.set(tuft.x, 0, tuft.y);
-    spot.rotation.y = tuft.turn;
-    spot.scale.set(tuft.r * 0.8, 0.3 + tuft.vary * 0.5, tuft.r * 0.8);
-    return 0.82 + tuft.vary * 0.26;
-  });
+  const roadRocks = stage.rocks.map((rock, i) => ({ ...rock, turn: i * 2.4, vary: 0.5 }));
+  // From real models where the scenery has come (`bush3d.ts`); else a few simple shapes.
+  const bush3d: Bush3D | null = env ? createBush3D(env, bush, roadRocks, growGrass(stage, QUALITY[quality].bush), renderer, (material, extra) => litByLamps(material, { extra }), antialias, quality === 'lite' ? 0.6 : 1) : null;
+  if (bush3d) {
+    scene.add(bush3d.group);
+    litMaterials.push(...bush3d.materials);
+  }
+  else {
+    const trunkHeight = (r: number) => 2.4 + r * 0.7;
+    many(new THREE.CylinderGeometry(0.1, 0.17, 1, 5, 1, true).translate(0, 0.5, 0), mat.trunk, bush.trees, (tree) => {
+      spot.position.set(tree.x, 0, tree.y);
+      spot.rotation.y = tree.turn;
+      spot.scale.set(1 + tree.r * 0.3, trunkHeight(tree.r), 1 + tree.r * 0.3);
+      return 0.85 + tree.vary * 0.2;
+    });
+    // A thorn tree's crown is flat on top and wider than it is tall.
+    many(new THREE.CylinderGeometry(1, 0.3, 0.34, 8).translate(0, 0.17, 0), mat.canopy, bush.trees, (tree) => {
+      spot.position.set(tree.x, trunkHeight(tree.r) - 0.25, tree.y);
+      spot.rotation.y = tree.turn;
+      spot.scale.set(tree.r, tree.r * (0.7 + tree.vary * 0.3), tree.r * (0.85 + tree.vary * 0.15));
+      return 0.84 + tree.vary * 0.22;
+    });
+    many(new THREE.IcosahedronGeometry(1, 0).scale(1, 0.62, 1).translate(0, 0.3, 0), mat.rock, [...bush.rocks, ...roadRocks], (rock) => {
+      spot.position.set(rock.x, 0, rock.y);
+      spot.rotation.y = rock.turn;
+      spot.scale.set(rock.r * (0.8 + rock.vary * 0.5), rock.r * (0.7 + rock.vary * 0.5), rock.r);
+      return 0.86 + rock.vary * 0.2;
+    });
+    many(new THREE.ConeGeometry(1, 1, 5, 1, true).translate(0, 0.5, 0), mat.tuft, bush.tufts, (tuft) => {
+      spot.position.set(tuft.x, 0, tuft.y);
+      spot.rotation.y = tuft.turn;
+      spot.scale.set(tuft.r * 0.8, 0.3 + tuft.vary * 0.5, tuft.r * 0.8);
+      return 0.82 + tuft.vary * 0.26;
+    });
+  }
 
   // --- The bridge's rails: posts that funnel the road in, and a rail down each side of the deck
   if (hasBridge) {
@@ -1041,20 +1247,35 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     ostrich: { shape: ostrichShapes, pale: mat.ostrichPale, dark: mat.ostrich },
     flamingo: { shape: flamingoShapes, pale: mat.flamingo, dark: mat.flamingoDark },
   };
+  /** The real animals' own movements, played only while they are shown. */
+  const mixers = new Map<THREE.Object3D, THREE.AnimationMixer>();
+  let lastDrawn = performance.now();
   const counts: Record<'zebra' | Species, number> = { zebra: hazards.zebra.count, giraffe: 0, warthog: 0, ostrich: 0, flamingo: 0 };
   for (const group of hazards.animals ?? []) counts[group.kind] += group.count;
   const flocks = Object.fromEntries(
     (Object.keys(kinds) as ('zebra' | Species)[]).map((kind) => {
       if (!counts[kind]) return [kind, [] as THREE.Group[]];
       const { shape, pale, dark } = kinds[kind];
-      const made = shape();
+      // A real model of the animal where one has come (`envAssets.ts`), cloned for each; else its boxes.
+      const real = env?.animals[kind];
+      const made = real ? null : shape();
       return [
         kind,
         Array.from({ length: counts[kind] }, () => {
           const animal = new THREE.Group();
           // Turned to its heading first, then rolled about its own length when knocked over.
           animal.rotation.order = 'YXZ';
-          animal.add(new THREE.Mesh(made.pale, pale), new THREE.Mesh(made.dark, dark));
+          if (real) {
+            const one = cloneSkinned(real.scene);
+            one.scale.setScalar(real.height);
+            animal.add(one);
+            const walk = real.clips[0];
+            if (walk) {
+              const mixer = new THREE.AnimationMixer(one);
+              mixer.clipAction(walk).play();
+              mixers.set(animal, mixer);
+            }
+          } else animal.add(new THREE.Mesh(made!.pale, pale), new THREE.Mesh(made!.dark, dark));
           animal.visible = false;
           scene.add(animal);
           return animal;
@@ -1233,7 +1454,7 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     mat.farHills.color = token('--hills').lerp(haze, 0.72);
     mat.nearHills.color = token('--hills').lerp(haze, 0.45);
     mat.savannah.color = token('--savannah');
-    mat.verge.color = mat.ruts.color = mat.berm.color = token('--murram-edge');
+    mat.verge.color = mat.ruts.color = mat.berm.color = mat.washout.color = token('--murram-edge');
     mat.road.color = token('--murram');
     mat.paperLine.color = mat.paper.color = token('--paper');
     mat.inkLine.color = mat.ink.color = token('--ink');
@@ -1279,6 +1500,9 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     tints.needsUpdate = true;
     sunlight.color = token('--sun');
     skyGround.color = mat.savannah.color.clone().multiplyScalar(0.55);
+    // The photographed sky as bright on average as the drawn one it shows over.
+    mat.sky.uniforms.photoExposure!.value = brightness(token('--sky').multiplyScalar(0.65).add(haze.clone().multiplyScalar(0.35)));
+    bush3d?.applyTheme(token);
     relight();
     // On the earth the car's shadow is brown, not the blue it casts on the drawing sheet.
     car.applyTheme((name) => token(name === '--ground-shade' ? '--stage-shade' : name));
@@ -1304,9 +1528,11 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     const glow = tones.sunGlow!.value as number;
     [tones.top!.value, tones.haze!.value, tones.sun!.value, skyGround.color] = [grey(real.top), grey(real.haze), grey(real.top), grey(real.ground)];
     tones.sunGlow!.value = 1;
+    tones.photoGrey!.value = SKY_GREY;
     const forStage = pmrem.fromScene(skyBox, 0.02, 0.1, 400);
     [tones.top!.value, tones.haze!.value, tones.sun!.value, skyGround.color] = [real.top, real.haze, real.sun, real.ground];
     tones.sunGlow!.value = glow;
+    tones.photoGrey!.value = 0;
     reveal.farShow.value = show;
     for (const old of environments) old.dispose();
     environments = [forCar, forStage];
@@ -1323,9 +1549,30 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     }
   }
 
+  /** The time of day whose photographed sky is wanted: one that comes after another was asked for is not shown. */
+  let wanted: Light | null = null;
+  let gone = false;
+  const showPhoto = (light: Light): void => {
+    const tones = mat.sky.uniforms;
+    tones.photoOn!.value = 0;
+    wanted = light;
+    if (!env || !photoSky(quality)) return;
+    void skyFor(light).then((photo) => {
+      if (!photo || wanted !== light || gone) return;
+      const from = new THREE.Vector3(...env.skies[light].sun).normalize();
+      tones.photo!.value = photo;
+      tones.photoOn!.value = PHOTO_SHARE;
+      tones.photoTurn!.value = Math.atan2(from.z, from.x) - Math.atan2(SUN.z, SUN.x);
+      (tones.photoSun!.value as THREE.Vector2).set(Math.asin(from.y), Math.asin(SUN.y));
+      relight();
+    });
+  };
+
   const setLight = (light: Light): void => {
     sky = SKIES[light];
     SUN.set(...sky.sun).normalize();
+    bush3d?.setSun(SUN, TREE_SHADE[light]);
+    showPhoto(light);
     fog.near = sky.fog.near;
     fog.far = sky.fog.far;
     sunlight.position.copy(SUN).multiplyScalar(100);
@@ -1389,6 +1636,7 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
       camera.updateProjectionMatrix();
     }
     surround.position.set(eye.x, 0, eye.y);
+    bush3d?.update(eye.x, eye.y);
 
     // The headlights: from the nose, the way the car points.
     const [ax, ay] = [Math.cos(at.heading), Math.sin(at.heading)];
@@ -1406,6 +1654,10 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
       animal.rotation.set(where.roll ?? 0, -where.heading, 0);
     }
     for (const [kind, flock] of Object.entries(flocks)) for (let i = (used[kind] ?? -1) + 1; i < flock.length; i++) flock[i]!.visible = false;
+    const now = performance.now();
+    const step = Math.min(0.1, (now - lastDrawn) / 1000);
+    lastDrawn = now;
+    for (const [animal, mixer] of mixers) if (animal.visible) mixer.update(step);
 
     const count = Math.min(view.dust.length, mostDust);
     for (let i = 0; i < count; i++) {
@@ -1488,6 +1740,8 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
 
   // Have the shaders ready before the first frame, so the cut into the stage does not stutter: those of
   // what is hidden at first too (the animals, the lamps' glow and beams), and the picture's own steps.
+  const opening = roadFrame(stage, stage.startAt);
+  bush3d?.update(opening.x, opening.y);
   const hidden = [glows, cones, ...Object.values(flocks).flat()];
   for (const object of hidden) object.visible = true;
   renderer.compile(scene, camera);
@@ -1516,6 +1770,8 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
       for (const m of material === undefined ? [] : Array.isArray(material) ? material : [material]) m.dispose();
     });
     for (const old of environments) old.dispose();
+    gone = true;
+    bush3d?.dispose();
     mirrored?.dispose();
     mirror.mirrorMap.value = null;
     pmrem.dispose();

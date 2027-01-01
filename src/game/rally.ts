@@ -40,6 +40,7 @@ import { roadSoundOf, type Ear } from './roadSound';
 import { bearingInModel, blendOrbit, farShown, introCar, introDone, orbitOf, revealReach, swung, viewOf, type Orbit } from './intro';
 import type { Handoff } from '../scene/handoff';
 import { carModel, loadCarModel } from './carModel';
+import { envAssets, loadEnvAssets, photoSky, skyFor, type EnvAssets } from './envAssets';
 
 export interface RallyHost {
   /** The engine the sound listens to. The game sets its revs from the road speed, and where the tyres are. */
@@ -146,6 +147,8 @@ export const chosenLevel = (): QualityLevel =>
 interface Built {
   def: StageDef;
   level: QualityLevel;
+  /** The scenery it was built with: built again once it has come, if it had not. */
+  env: EnvAssets | null | undefined;
   stage: Stage;
   world: World;
   notes: Note[];
@@ -157,12 +160,13 @@ let failed = false;
 /** The automatic resolution, kept with the drawing between visits. It starts again at full size on a new level. */
 let scaling: Scaling = newScaling();
 function build(def: StageDef, level: QualityLevel): Built {
-  if (built && built.def.id === def.id && built.level === level) return built;
+  const env = envAssets(level);
+  if (built && built.def.id === def.id && built.level === level && built.env === env) return built;
   // Only one drawing at a time: a phone cannot hold several.
   built?.world.dispose();
   built = null;
   const stage = buildStageOf(def);
-  built = { def, level, stage, world: createWorld(stage, { bush: def.bush, quality: level, car: carModel() }), notes: paceNotes(stage) };
+  built = { def, level, env, stage, world: createWorld(stage, { bush: def.bush, quality: level, car: carModel(), env }), notes: paceNotes(stage) };
   return built;
 }
 
@@ -170,11 +174,15 @@ function build(def: StageDef, level: QualityLevel): Built {
 const CAR_PATIENCE = 8000;
 
 /**
- * Wait for the car's model (`carModel.ts`), so the stage is built with it: until it has come, it could not be
- * had, or `CAR_PATIENCE` has gone by. Never fails. Call it before `startRally`.
+ * Wait for the car's model (`carModel.ts`) and the scenery for the level (`envAssets.ts`), so the stage is built
+ * with them, and for a time of day's sky if it is known: until they have come, could not be had, or
+ * `CAR_PATIENCE` has gone by. Never fails. Call it before `startRally`.
  */
-export const readyToDrive = (): Promise<void> =>
-  Promise.race([loadCarModel(), new Promise((done) => setTimeout(done, CAR_PATIENCE))]).then(() => undefined);
+export const readyToDrive = (quality: QualityLevel = chosenLevel(), light?: Light): Promise<void> =>
+  Promise.race([
+    Promise.all([loadCarModel(), loadEnvAssets(quality), light && photoSky(quality) ? skyFor(light) : null]),
+    new Promise((done) => setTimeout(done, CAR_PATIENCE)),
+  ]).then(() => undefined);
 
 /**
  * Build the stage ahead of time, when the page is idle, so the cut from the drawing into the game is
@@ -191,7 +199,7 @@ export function warmRally(quality?: QualityLevel): void {
       failed = true;
     }
   };
-  void readyToDrive().then(() => {
+  void readyToDrive(quality ?? chosenLevel()).then(() => {
     if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 600 });
     else setTimeout(run, 0);
   });
@@ -270,7 +278,7 @@ export function startRally(host: RallyHost): Rally {
         <button type="button" class="tool touch-only" data-tool="leave">Leave</button>
       </div>
     </div>
-    <div class="hud call" data-call aria-live="assertive"><b data-call-big></b><strong data-verdict hidden></strong><span class="targets" data-targets hidden></span><button type="button" class="tool share" data-share hidden disabled>Share</button><span data-call-small></span><span class="stages" data-stages role="group" aria-label="Stage">${stageButtons}</span><small data-credit hidden>Unofficial fan project. Subaru didn't ask for this.<br>Car: <a href="https://sketchfab.com/3d-models/subaru-impreza-wrx-sti-2004-custom-08296bc950364621b6174a3078bb19e0" target="_blank" rel="noopener">"Subaru Impreza WRX STi 2004 Custom"</a> by <a href="https://sketchfab.com/MACCGI" target="_blank" rel="noopener">Mac CGI</a>, <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></small></div>
+    <div class="hud call" data-call aria-live="assertive"><b data-call-big></b><strong data-verdict hidden></strong><span class="targets" data-targets hidden></span><button type="button" class="tool share" data-share hidden disabled>Share</button><span data-call-small></span><span class="stages" data-stages role="group" aria-label="Stage">${stageButtons}</span><small data-credit hidden>Unofficial fan project. Subaru didn't ask for this.<br>Car: <a href="https://sketchfab.com/3d-models/subaru-impreza-wrx-sti-2004-custom-08296bc950364621b6174a3078bb19e0" target="_blank" rel="noopener">"Subaru Impreza WRX STi 2004 Custom"</a> by <a href="https://sketchfab.com/MACCGI" target="_blank" rel="noopener">Mac CGI</a>, <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br>Trees: <a href="https://sketchfab.com/3d-models/umbrella-thorn-savannah-acacia-6c0c434962af4be78d9d296812fc341d" target="_blank" rel="noopener">"Umbrella Thorn Savannah Acacia"</a> by <a href="https://sketchfab.com/KABURAKURIA" target="_blank" rel="noopener">KABURA KURIA</a>, <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Ground, rocks, grass and skies: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>, CC0</small></div>
     <div class="hud keys"><span>Arrows or WASD · drive</span><span>Space · handbrake</span><span>R · restart</span><span>C · camera</span><span>L · lights</span><span>M · sound</span><span>V · co-driver</span><span>G · ghost</span><span>1–3 · stage</span><span>Esc · leave</span></div>
     <div class="turn" data-turn><b>Turn your phone sideways</b><span>The stage is drawn for landscape</span></div>`;
   root.prepend(world.canvas);
