@@ -227,9 +227,9 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
  * the share of its triangles kept, and the textures given an alpha channel from a mask.
  */
 const MODELS = {
-  acacia: { file: 'sketchfab/acacia-umbrella/model/scene.gltf', size: 'height', sink: 0.01, keep: 0.28, parts: 'all' },
+  acacia: { file: 'sketchfab/acacia-umbrella/model/scene.gltf', size: 'height', sink: 0.01, keep: 0.28, wholeBark: true, parts: 'all' },
   // Two more kinds of thorn tree, mixed in among the umbrella thorns: a whistling thorn, and a taller acacia of leafy cards.
-  thorn: { file: 'sketchfab/whistling_thorn_savannah_acacia/model/scene.gltf', size: 'height', sink: 0.01, keep: 0.42, parts: 'all' },
+  thorn: { file: 'sketchfab/whistling_thorn_savannah_acacia/model/scene.gltf', size: 'height', sink: 0.01, keep: 0.42, wholeBark: true, parts: 'all' },
   acaciaTall: { file: 'sketchfab/acacia_tree/model/scene.gltf', size: 'height', sink: 0.01, keep: 1, parts: 'all', cut: true },
   rocks: {
     file: [
@@ -510,7 +510,15 @@ for (const [name, spec] of Object.entries(MODELS)) {
       if (!node.getMesh() || keep === undefined) continue;
       for (const prim of node.getMesh().listPrimitives()) simplifyPrimitive(prim, { simplifier: MeshoptSimplifier, ratio: keep, error: 0.05 });
     }
-  } else if (spec.keep < 1) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: spec.keep, error: spec.error ?? 0.02 }));
+  } else if (spec.keep < 1) {
+    // With wholeBark only the leaves are thinned: simplified, a forked trunk collapses into one smooth cone.
+    for (const mesh of doc.getRoot().listMeshes()) {
+      for (const prim of mesh.listPrimitives()) {
+        if (spec.wholeBark && /bark/i.test(prim.getMaterial()?.getName() ?? '')) continue;
+        simplifyPrimitive(prim, { simplifier: MeshoptSimplifier, ratio: spec.keep, error: spec.error ?? 0.02 });
+      }
+    }
+  }
   const tinted = await means(doc);
   await doc.transform(
     prune(),
