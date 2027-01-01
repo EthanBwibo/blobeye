@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ENGINE_BAY, PARTS } from '../car/model';
+import { ENGINE_BAY, SCOOP } from '../car/model';
 import { CYLINDERS } from '../engine/model';
 import { ENGINE_FIRST_SHEET, ENGINE_LAST_SHEET } from './camera';
 import { CAR_SCALE, PART_NAMES, PART_TAGS, createEngineParts, tagShown } from './engineParts';
@@ -32,7 +32,7 @@ describe('the engine parts', () => {
 
   it('put the intercooler under the bonnet scoop, above the engine', () => {
     const { centres } = createEngineParts(materials());
-    const { scoop } = PARTS;
+    const scoop = SCOOP;
     const inEngine = (z: number) => (z - ENGINE_BAY[2]) * CAR_SCALE;
     expect(centres.intercooler.z).toBeGreaterThan(inEngine(scoop.rear));
     expect(centres.intercooler.z).toBeLessThan(inEngine(scoop.front));

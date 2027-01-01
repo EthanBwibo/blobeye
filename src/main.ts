@@ -17,7 +17,6 @@ import { DRIVE_OFF_SHEET, xrayAmount } from './scene/camera';
 import { createEngineScene, type EngineScene } from './scene/engineScene';
 import { PART_NAMES, PART_TAGS, type EnginePart } from './scene/engineParts';
 import { bindControls } from './ui/controls';
-import { bindFrontSwitch } from './ui/frontSwitch';
 import { initIntro } from './ui/intro';
 import { initRallyGate } from './ui/rallyGate';
 import { clearFraction, initNotes, trackDockHeight } from './ui/layout';
@@ -38,6 +37,7 @@ for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(
 const canvas = document.getElementById('gl') as HTMLCanvasElement;
 const cylinderLabels = [1, 2, 3, 4].map((n) => document.getElementById(`t${n}`)!);
 const frontLabel = document.getElementById('tfront')!;
+const loadingLabel = document.getElementById('carLoading')!;
 initNotes();
 // The names on the X-ray sheet's drawing come from the same list as the parts themselves.
 const xraySheet = document.getElementById('xraySheet');
@@ -66,14 +66,13 @@ window.addEventListener('resize', () => (sheets = visibleSheets(allSheets)));
 // The drawing needs WebGL. Without it the notes and readouts still work.
 let scene: EngineScene | null = null;
 try {
-  scene = createEngineScene(canvas, state, { cylinders: cylinderLabels, front: frontLabel, parts: partLabels, engineParts: enginePartLabels }, reducedMotion);
+  scene = createEngineScene(canvas, state, { cylinders: cylinderLabels, front: frontLabel, loading: loadingLabel, parts: partLabels, engineParts: enginePartLabels }, reducedMotion);
 } catch (err) {
   console.warn('3D drawing unavailable:', err);
   document.getElementById('nogl')!.hidden = false;
-  for (const label of [...cylinderLabels, frontLabel, ...partLabels, ...Object.values(enginePartLabels)]) label.hidden = true;
+  for (const label of [...cylinderLabels, frontLabel, loadingLabel, ...partLabels, ...Object.values(enginePartLabels)]) label.hidden = true;
 }
 
-bindFrontSwitch();
 bindControls(state, {
   onHeaders: (mode) => scene?.setHeaders(mode),
   onEngineToggle: (running) => CarSound.supported && sound.setRunning(running),
@@ -82,7 +81,7 @@ bindControls(state, {
 if (scene) {
   const s = scene;
   // In development only: lets a script pose the car for screenshots.
-  if (import.meta.env.DEV) Object.assign(window, { holdTurn: s.holdTurn, openBonnet: s.openBonnet });
+  if (import.meta.env.DEV) Object.assign(window, { holdTurn: s.holdTurn });
   // The drawing sits in the space the notes and dock leave, so re-measure when either changes size.
   const fit = () => s.resize(clearFraction());
   window.addEventListener('resize', fit);
