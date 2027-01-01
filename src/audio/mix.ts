@@ -72,13 +72,22 @@ export function heardRpm(rpm: number, idle: number): number {
 /**
  * The engine's loops are short (the shortest under a second), and one played round and round is heard to
  * pulse in step with itself. So each is played as stretches from random points of it, `length` seconds of
- * the recording each, every one cross-faded into the next at equal power over `fade` seconds.
+ * the recording each, every one cross-faded into the next at equal power over `fade` seconds. A stretch
+ * ends before the loop does: its own join, where the end of one rev meets the start of another, is never heard.
  */
 export const GRAIN = { length: [0.25, 0.5], fade: 0.05 } as const;
 
-/** Where in a loop `seconds` long the next stretch starts, and how many seconds of the recording it plays. */
+/**
+ * Where in a loop `seconds` long the next stretch starts, and how many seconds of the recording it plays
+ * before the next takes over. Its fade out runs on past that, at up to 1.6 times the recording's speed, and
+ * still ends before the loop does. In a loop too short for a stretch of the longest to be at most half of
+ * what is left, every stretch is shortened alike, so each can still start from anywhere in at least the
+ * first half of the loop, and their lengths still vary.
+ */
 export function nextGrain(random: Random, seconds: number): { offset: number; length: number } {
-  return { offset: random() * seconds, length: between(GRAIN.length, random) };
+  const room = seconds - 2 * GRAIN.fade;
+  const length = between(GRAIN.length, random) * Math.min(1, room / 2 / GRAIN.length[1]);
+  return { offset: random() * (room - length), length };
 }
 
 /**

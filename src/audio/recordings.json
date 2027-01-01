@@ -25,6 +25,11 @@
       "file": "engine-4300.mp3",
       "rpm": 4391,
       "loop": 0.82365
+    },
+    {
+      "file": "engine-6300.mp3",
+      "rpm": 6326,
+      "loop": 1.13159
     }
   ],
   "road": {

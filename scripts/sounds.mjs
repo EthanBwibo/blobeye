@@ -12,7 +12,8 @@
  * still loops cleanly in a browser that decodes an MP3 a few milliseconds early or late. A slice of a
  * revving engine has its pitch held still first: the engine's speed through the slice is measured from the
  * spacing of its harmonics (once per cycle of 720°, so rpm / 120 apart), and the slice is played faster
- * where the engine was slower and slower where it was faster.
+ * where the engine was slower and slower where it was faster. Its loudness is then held level, so a loop cut
+ * from a blip does not swell and fall with it, and its end meets its start at the same loudness.
  */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -46,9 +47,10 @@ const ENGINE_FILTER = 'highpass=f=28,lowpass=f=11000';
 /**
  * The engine, as loops at the speeds the recordings hold, quietest first. `at` lists the slices of the
  * original it is made of, in seconds, joined end to end; `rpm` is the range its speed is looked for in.
- * `steady` holds the pitch still before looping. The idle is the real STI. The rest are free revs of a 2003
- * WRX: a hold near 3500, and the tops and the tails of blips, so the 2500 and 4300 are the engine just off
- * the throttle. The 2003 Impreza's fast idle, a second after it starts, fills the gap above idle.
+ * `steady` holds the pitch still and evens out the loudness before looping. The idle is the real STI. The
+ * rest are free revs of a 2003 WRX: a hold near 3500, the tops and the tails of blips, so the 2500 and 4300
+ * are the engine just off the throttle, and the tops of its three highest revs, near 6300. The 2003
+ * Impreza's fast idle, a second after it starts, fills the gap above idle.
  */
 const ENGINE = [
   { name: 'engine-idle', from: 625702, at: [[0.2, 3.95]], rpm: [750, 1050], steady: false },
@@ -56,6 +58,7 @@ const ENGINE = [
   { name: 'engine-2500', from: 273334, at: [[10.2, 10.85], [26.25, 26.8]], rpm: [2000, 2950], steady: true },
   { name: 'engine-3500', from: 273334, at: [[22.9, 24.85]], rpm: [3200, 3950], steady: true },
   { name: 'engine-4300', from: 273334, at: [[16.25, 16.8], [24.95, 25.36]], rpm: [3900, 4700], steady: true },
+  { name: 'engine-6300', from: 273334, at: [[7.56, 7.88], [11.22, 11.47], [19.0, 19.72]], rpm: [5700, 7000], steady: true },
 ];
 /** How loud each engine loop is made, in dB RMS: all alike, so the page sets how loud the engine is at each speed. */
 const ENGINE_LEVEL = -17;
@@ -238,6 +241,42 @@ function holdPitch(x, speed, target) {
   return out;
 }
 
+/**
+ * `x` with its loudness held level: each sample divided by the RMS of the `seconds` around it (Hann-weighted,
+ * so a slice of a blip loses the swell and fall of the blip but keeps every firing), by no more than `most` dB.
+ */
+function even(x, seconds, most = 9) {
+  const half = Math.round((seconds * RATE) / 2);
+  const hop = 64;
+  const levels = [];
+  for (let c = 0; c < x.length + hop; c += hop) {
+    let sum = 0;
+    let weights = 0;
+    for (let k = Math.max(0, c - half); k < Math.min(x.length, c + half); k++) {
+      const w = 0.5 + 0.5 * Math.cos((Math.PI * (k - c)) / half);
+      sum += w * x[k] * x[k];
+      weights += w;
+    }
+    levels.push(Math.sqrt(sum / (weights || 1)));
+  }
+  const mean = Math.sqrt(levels.reduce((a, v) => a + v * v, 0) / levels.length);
+  const limit = 10 ** (most / 20);
+  return x.map((v, i) => {
+    const p = i / hop;
+    const k = Math.floor(p);
+    const level = levels[k] + (levels[Math.min(levels.length - 1, k + 1)] - levels[k]) * (p - k);
+    return v * Math.min(limit, Math.max(1 / limit, mean / (level || mean)));
+  });
+}
+
+/** A loop evened by `even`, as the loop is heard: its end running on into its start. */
+function evenLoop(loop, seconds) {
+  const pad = Math.round(seconds * RATE);
+  const round = new Float32Array(loop.length + 2 * pad);
+  for (let i = 0; i < round.length; i++) round[i] = loop[(i - pad + loop.length * 2) % loop.length];
+  return even(round, seconds).slice(pad, pad + loop.length);
+}
+
 /** The value of `x` between samples, by a cubic through the four around it. */
 function hermite(x, p) {
   const i = Math.floor(p);
@@ -395,7 +434,10 @@ for (const layer of ENGINE) {
     return layer.steady ? holdPitch(raw, speed, target) : raw;
   });
   // A join on the same point of the engine's cycle can keep its level: a cycle and a half is searched for one.
-  const { loop, seconds, alike } = makeLoop(chain(pieces, Math.max(0.03, cycle), 1.5 * cycle), { fade: Math.max(0.03, cycle), search: 1.5 * cycle });
+  const made = makeLoop(chain(pieces, Math.max(0.03, cycle), 1.5 * cycle), { fade: Math.max(0.03, cycle), search: 1.5 * cycle });
+  const { seconds, alike } = made;
+  // Evened over four cycles of the engine: slow enough to keep its beat, quick enough to take out a blip's swell.
+  const loop = layer.steady ? evenLoop(made.loop, Math.max(0.1, 4 * cycle)) : made.loop;
   sizes[layer.name] = encode(layer.name, withMargins(setLevel(loop, ENGINE_LEVEL)));
   manifest.engine.push({ file: `${layer.name}.mp3`, rpm: Math.round(target), loop: Number(seconds.toFixed(5)) });
   const fits = slices.map((s) => `${s.kept}/${s.of}`).join(', ');
