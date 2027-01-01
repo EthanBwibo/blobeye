@@ -14,6 +14,6 @@ Every file here is cut from a recording on [freesound.org](https://freesound.org
 | `skid.mp3` | [auto car or van stop brake skid gravel short.flac](https://freesound.org/people/kyles/sounds/637161/), 0.22 to 0.9 s | kyles | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `wind.mp3` | [Wind Whipping By.wav](https://freesound.org/people/FunWithSound/sounds/361487/), 2 to 12 s | FunWithSound | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
-The two CC BY 4.0 recordings are credited on the page (sheet 7, under More) and in the README. klankbeeld asks to be credited with freesound.org and a link to https://freesound.org/people/klankbeeld/, and asks that the recording is not passed on as stock material: here it is part of the game, cut and filtered.
+The two CC BY 4.0 recordings are credited on the site's credits page (`credits.html`, which shows this file) and in the README. klankbeeld asks to be credited with freesound.org and a link to https://freesound.org/people/klankbeeld/, and asks that the recording is not passed on as stock material: here it is part of the game, cut and filtered.
 
 The CC0 recordings need no credit. They are credited anyway.

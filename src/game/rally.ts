@@ -42,7 +42,6 @@ import type { Handoff } from '../scene/handoff';
 import { carModel, loadCarModel } from './carModel';
 import { envAssets, loadEnvAssets, photoSky, skyFor, type EnvAssets } from './envAssets';
 import { PLAINS } from './herds';
-import { MODEL_CREDITS } from './credits';
 
 export interface RallyHost {
   /** The engine the sound listens to. The game sets its revs from the road speed, and where the tyres are. */
@@ -279,7 +278,7 @@ export function startRally(host: RallyHost): Rally {
         <button type="button" class="tool touch-only" data-tool="leave">Leave</button>
       </div>
     </div>
-    <div class="hud call" data-call aria-live="assertive"><b data-call-big></b><strong data-verdict hidden></strong><span class="targets" data-targets hidden></span><button type="button" class="tool share" data-share hidden disabled>Share</button><span data-call-small></span><span class="stages" data-stages role="group" aria-label="Stage">${stageButtons}</span><small data-credit hidden>Unofficial fan project. Subaru didn't ask for this.<br>Car: <a href="https://sketchfab.com/3d-models/subaru-impreza-wrx-sti-2004-custom-08296bc950364621b6174a3078bb19e0" target="_blank" rel="noopener">"Subaru Impreza WRX STi 2004 Custom"</a> by <a href="https://sketchfab.com/MACCGI" target="_blank" rel="noopener">Mac CGI</a>, <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br>${MODEL_CREDITS}<br>Ground, rocks, grass and skies: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>, CC0</small></div>
+    <div class="hud call" data-call aria-live="assertive"><b data-call-big></b><strong data-verdict hidden></strong><span class="targets" data-targets hidden></span><button type="button" class="tool share" data-share hidden disabled>Share</button><span data-call-small></span><span class="stages" data-stages role="group" aria-label="Stage">${stageButtons}</span><small data-credit hidden>Unofficial fan project. Subaru didn't ask for this.<br><a href="./credits.html" target="_blank" rel="noopener">Credits &amp; licences</a></small></div>
     <div class="hud keys"><span>Arrows or WASD · drive</span><span>Space · handbrake</span><span>R · restart</span><span>C · camera</span><span>L · lights</span><span>M · sound</span><span>V · co-driver</span><span>G · ghost</span><span>1–3 · stage</span><span>Esc · leave</span></div>
     <div class="turn" data-turn><b>Turn your phone sideways</b><span>The stage is drawn for landscape</span></div>`;
   root.prepend(world.canvas);

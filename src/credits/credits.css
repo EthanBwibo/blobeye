@@ -1,0 +1,31 @@
+/* The credits page: the site's sheet and panels, in one column that scrolls as an ordinary page. */
+.credits-page{
+  width:min(100%,920px); margin:0 auto; display:flex; flex-direction:column; gap:28px;
+  padding:48px max(16px, env(safe-area-inset-right, 0px)) 56px max(16px, env(safe-area-inset-left, 0px));
+}
+.credits-page .intro{display:flex; flex-direction:column; gap:16px}
+.credits-page #credits{display:flex; flex-direction:column; gap:28px}
+.credits-page .panel{width:100%}
+.credits-page a{color:var(--ink); text-decoration:underline; text-underline-offset:2px; overflow-wrap:anywhere}
+.credits-page a:focus-visible{outline:2px solid var(--gold); outline-offset:2px}
+.credits-page .back{align-self:flex-start}
+.links{list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:10px}
+.links a{display:inline-flex; align-items:center; height:44px; padding:0 14px; border:1.5px solid var(--ink); text-decoration:none;
+  font-family:var(--f-mono); font-size:12px; letter-spacing:.1em; text-transform:uppercase}
+.links a:hover{background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.record{font-size:15px; line-height:1.55}
+.record p{max-width:none}
+.record h3{margin:6px 0 0; font-family:var(--f-mono); font-weight:500; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--ink)}
+.record ul{margin:0; padding-left:18px; display:flex; flex-direction:column; gap:10px}
+.record code{font-family:var(--f-mono); font-size:.86em; color:var(--ink)}
+.record .scroll{overflow-x:auto}
+.record table{width:100%; border-collapse:collapse; border:1.5px solid var(--ink); font-size:14px; line-height:1.35}
+.record th,.record td{padding:7px 9px; text-align:left; vertical-align:top; border-bottom:1px solid var(--grid-major)}
+.record thead th{font-family:var(--f-mono); font-weight:500; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--ink); border-bottom:1.5px solid var(--ink)}
+.credits-page > footer{border-top:1.5px solid var(--ink); padding-top:14px}
+@media (max-width:760px){
+  .credits-page{padding-block:28px 40px; gap:20px}
+  .credits-page #credits{gap:20px}
+  .record{font-size:14px}
+  .record table{font-size:12px}
+}

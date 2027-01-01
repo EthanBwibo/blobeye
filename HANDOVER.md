@@ -130,7 +130,6 @@ src/game/scenery.ts       where the trees, rocks and tufts stand (pure, tested)
 src/game/herds.ts         the animals out on the plains, away from the road: which, how many and where on each stage (pure, tested)
 src/game/fauna3d.ts       the animals from real models: one for each on the road, and the herds on the plains, grazing or pacing
 src/game/furniture.ts     the gantries at the start, the splits and the finish, with our own banners, the flags, barriers, cones and tape
-src/game/credits.ts       the CC BY models' credit lines on the end screen
 src/game/world.ts         the stage in 3D: road, bush, hills, sky, the hazards, the car, its dust and its spray
 src/game/carModel.ts      the car's model in public/car/sti.glb, loaded once for the sheets and the stage; the stage's car and ghost from it, and the stand-in (tested)
 src/game/carModel.fixture.ts  the model read without a network, for the tests
@@ -144,6 +143,8 @@ src/scene/drivetrainScene.ts  draws it from public/xray/drivetrain.glb, in a pas
 public/xray/              the drivetrain's models (drivetrain.glb) and their credits (CREDITS.md)
 scripts/xray-assets.mjs   makes public/xray/drivetrain.glb from the downloaded models
 src/ui/layout.ts          phone layout: the More button on the notes, dock height, space left for the drawing
+credits.html              the credits and licences page, the site's second page (a build input in vite.config.ts)
+src/credits/render.ts     builds that page from the records beside the assets (public/car/LICENSE.txt and each CREDITS.md), word for word; render.test.ts checks every credit and every address in them and in the README is on it
 docs/FACTS.md           what is confirmed, illustrative, unverified
 docs/ROADMAP.md         milestones and issues
 scripts/issues.json     the same roadmap as data
@@ -198,6 +199,7 @@ Add a new behaviour by putting the numbers in `model.ts` first, testing them, th
 - One issue per branch: `feat/12-smooth-scroll`. Reference the issue in the pull request.
 - **No car fact without a source.** Add it to `docs/FACTS.md` first. If it cannot be confirmed, leave it out or label it as illustrative.
 - No official logos or brand artwork. Keep the "unofficial fan project" line: it is on the intro card, the specs sheet and the game's end screen.
+- Credits and licences live on one page, `credits.html`, not on the sheets or the game's screens (issue #130). The page reads the records beside the assets, so a new asset is credited by adding it to its `CREDITS.md` (or `LICENSE.txt`); a file outside those records (the studio light, the type) is credited in `src/credits/render.ts`. The sheets and the game link to the page: the intro card, the footer on the specs sheet (with the author's Portfolio, GitHub and LinkedIn) and the game's end screen.
 - **Copy.** A fan who knows the car and does not take it too seriously: dry, short, one joke per sheet at most, and no new car facts.
 - Do not commit 3D models, sounds or images without recording their licence.
 
