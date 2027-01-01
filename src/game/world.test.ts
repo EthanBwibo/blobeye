@@ -96,7 +96,7 @@ describe.each(STAGES.map((def) => [def.name, def] as const))('the world for %s',
     // An animal knocked over on its side, and one thrown up in the air.
     const struck = [{ ...animals[0]!, roll: Math.PI / 2, lift: 0.3 }, { ...animals[animals.length - 1]!, roll: 4, lift: 1.1 }];
     expect(() => world.draw({ ...view, animals: [...struck, ...animals.slice(1, -1)] })).not.toThrow();
-    // Every camera, round and back to the start, with the wheel at full lock: the cockpit is built, shown and hidden again.
+    // Every camera, round and back to the start, with the wheel at full lock.
     for (const camera of [...CAMERAS, 'close'] as const) expect(() => world.draw({ ...view, camera, steer: 1 })).not.toThrow();
     world.dispose();
   });

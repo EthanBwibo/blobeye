@@ -85,7 +85,7 @@ const KEYS = {
   ghostMode: 'blobeye.rally.ghost-on',
   /** Whether the headlights are on. */
   lights: 'blobeye.rally.lights',
-  /** Which camera: 'close', 'far', 'bonnet' or 'cockpit'. */
+  /** Which camera: 'close', 'far' or 'bonnet'. A 'cockpit' kept from before reads as 'bonnet'. */
   camera: 'blobeye.rally.camera',
   /** On a touch screen, how to steer: 'wheel', 'tilt' or 'pads'; and whether the handbrake lever is shown ('on' or 'off'). */
   steering: 'blobeye.rally.steering',
@@ -253,7 +253,7 @@ export function startRally(host: RallyHost): Rally {
     <div class="hud gauges"><div class="dial">${revMeterSvg()}</div><div class="readout"><span>Gear</span><b data-gear>1</b><span>km/h</span><b data-speed>0</b></div></div>
     <button type="button" class="hud codriver" data-codriver aria-pressed="true">Co-driver · on</button>
     <div class="side" data-side>
-      <button type="button" class="tool camera" data-camera title="Camera: close chase, far chase, bonnet or cockpit. C to change.">Camera · Close chase</button>
+      <button type="button" class="tool camera" data-camera title="Camera: close chase, far chase or bonnet. C to change.">Camera · Close chase</button>
       <button type="button" class="tool corner touch-only" data-drawer-toggle aria-expanded="false" aria-controls="rally-drawer">Map · sectors</button>
       <div class="drawer" id="rally-drawer" data-drawer></div>
       <div class="tools" role="group" aria-label="Game controls">
@@ -262,7 +262,7 @@ export function startRally(host: RallyHost): Rally {
         <button type="button" class="tool touch-only" data-tool="steering">Steering · Wheel</button>
         <button type="button" class="tool touch-only" data-tool="handbrake" aria-pressed="false">Handbrake off</button>
         <button type="button" class="tool" data-tool="quality">Quality · Auto</button>
-        <button type="button" class="tool" data-tool="light">Light · Random</button>
+        <button type="button" class="tool" data-tool="light">Time of day · Random</button>
         <button type="button" class="tool touch-only" data-tool="sound">Sound</button>
         <button type="button" class="tool touch-only" data-tool="again">Again</button>
         <button type="button" class="tool touch-only" data-tool="leave">Leave</button>
@@ -592,7 +592,7 @@ export function startRally(host: RallyHost): Rally {
     tool('handbrake').textContent = handbrakeShown ? 'Handbrake on' : 'Handbrake off';
     qualityEl.textContent = `Quality · ${QUALITY_NAMES[host.quality ?? qualityChoice]}`;
     qualityEl.title = host.quality ? 'How finely the stage is drawn: fixed while it is measured.' : 'How finely the stage is drawn. Auto picks for this device. Changes between runs.';
-    lightEl.textContent = `Light · ${LIGHT_NAMES[host.light ?? lightChoice]}`;
+    lightEl.textContent = `Time of day · ${LIGHT_NAMES[host.light ?? lightChoice]}`;
     lightEl.title = host.light ? 'The time of day: fixed while it is measured.' : 'The time of day: Random picks one for each run. Changes between runs.';
     cameraEl.textContent = `Camera · ${CAMERA_NAMES[cameraMode]}`;
   };
@@ -961,15 +961,12 @@ export function startRally(host: RallyHost): Rally {
     let target = inCar ? view.target : { ...view.target, height: view.target.height + trial.height * 0.8 };
     let fov = inCar ? mountFov(mode, forward, calm) : chaseFov(forward, calm);
     let shift: readonly [number, number] | undefined;
-    let camera: CameraMode = cameraMode;
     if (intro) {
       // On the way in the camera swings from where the drawing had it, round the car, to where it will be for the run.
       const share = swung(intro.time);
       ({ eye, target } = viewOf(trial.car, blendOrbit(intro.from, orbitOf(trial.car, { eye, target }), share)));
       fov = intro.fov + (fov - intro.fov) * share;
       shift = [intro.shift[0] * (1 - share), intro.shift[1] * (1 - share)];
-      // Outside the car until the very end, so a cockpit camera does not hide the body mid-swing.
-      if (share < 0.9) camera = 'close';
     }
     if (shake > 0.01 && !calm) {
       // A jolt: the camera knocked about, more at first.
@@ -992,7 +989,7 @@ export function startRally(host: RallyHost): Rally {
       eye,
       target,
       fov,
-      camera,
+      camera: cameraMode,
       shift,
       dust,
       ghost: ghostNow(),
