@@ -22,7 +22,9 @@ import { QUALITY, drawnRatio, type QualityLevel } from './quality';
 import { createPost } from './post';
 import { photoSky, skyFor, type EnvAssets, type SurfaceMaps, type SurfaceName } from './envAssets';
 import { createBush3D, type Bush3D } from './bush3d';
-import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { Looks, createPlains, placeAnimal, type Placed, type Plains3D } from './fauna3d';
+import { plainsOf, type HerdSpec } from './herds';
+import { START_GANTRY, createFurniture, type Furniture } from './furniture';
 
 /** The car is drawn this long, in metres. */
 export const CAR_LENGTH = 4.6;
@@ -92,6 +94,8 @@ export interface WorldOptions {
   car?: CarModel | null;
   /** The scenery from real assets (`loadEnvAssets`). Without it the stage draws its own simple bush and ground. */
   env?: EnvAssets | null;
+  /** The herds on this stage's plains (`PLAINS`), drawn where their models have come. */
+  plains?: readonly HerdSpec[];
 }
 
 export interface World {
@@ -999,7 +1003,7 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   // Start line, and a chequered finish
   const square = half / 4;
   backdrop(
-    joined([lay(stage.startAt + 4.6, stage.startAt + 5.4, across(-half, half)), lay(stage.finishAt, stage.finishAt + square * 2, across(-half, half))]),
+    joined([lay(stage.startAt + START_GANTRY - 0.4, stage.startAt + START_GANTRY + 0.4, across(-half, half)), lay(stage.finishAt, stage.finishAt + square * 2, across(-half, half))]),
     mat.paperLine,
   );
   const chequers: THREE.BufferGeometry[] = [];
@@ -1247,8 +1251,9 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     ostrich: { shape: ostrichShapes, pale: mat.ostrichPale, dark: mat.ostrich },
     flamingo: { shape: flamingoShapes, pale: mat.flamingo, dark: mat.flamingoDark },
   };
-  /** The real animals' own movements, played only while they are shown. */
-  const mixers = new Map<THREE.Object3D, THREE.AnimationMixer>();
+  /** The real animals' movements, played only while they are shown, with where each was last, for its speed. */
+  const movers = new Map<THREE.Object3D, { step: Placed['step']; x: number; y: number }>();
+  const looks = new Looks((material, extra) => litByLamps(material, { extra }));
   let lastDrawn = performance.now();
   const counts: Record<'zebra' | Species, number> = { zebra: hazards.zebra.count, giraffe: 0, warthog: 0, ostrich: 0, flamingo: 0 };
   for (const group of hazards.animals ?? []) counts[group.kind] += group.count;
@@ -1266,15 +1271,9 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
           // Turned to its heading first, then rolled about its own length when knocked over.
           animal.rotation.order = 'YXZ';
           if (real) {
-            const one = cloneSkinned(real.scene);
-            one.scale.setScalar(real.height);
-            animal.add(one);
-            const walk = real.clips[0];
-            if (walk) {
-              const mixer = new THREE.AnimationMixer(one);
-              mixer.clipAction(walk).play();
-              mixers.set(animal, mixer);
-            }
+            const placed = placeAnimal(real, kind, looks);
+            animal.add(placed.object);
+            movers.set(animal, { step: placed.step, x: NaN, y: NaN });
           } else animal.add(new THREE.Mesh(made!.pale, pale), new THREE.Mesh(made!.dark, dark));
           animal.visible = false;
           scene.add(animal);
@@ -1283,48 +1282,63 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
       ];
     }),
   ) as Record<'zebra' | Species, THREE.Group[]>;
+  litMaterials.push(...looks.materials);
 
-  // --- Posts at the start, and a chequered banner over the finish
-  const gate = (distance: number): THREE.Group => {
-    const { x, y, ahead } = roadFrame(stage, distance);
-    const group = new THREE.Group();
-    group.position.set(x, 0, y);
-    // Turned so the group's x runs along the road and its z across it.
-    group.rotation.y = -Math.atan2(ahead[1], ahead[0]);
-    scene.add(group);
-    return group;
-  };
-  const reach = half + 1.5;
-  const post = (parent: THREE.Group, side: number, height: number): void => {
-    parent.add(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, height, 8).translate(0, height / 2, side * reach), mat.ink));
-  };
-  const start = gate(stage.startAt + 5);
-  for (const side of [-1, 1]) {
-    post(start, side, 3.2);
-    start.add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 0.05).translate(0.45, 2.9, side * reach), mat.gold));
+  // --- The herds out on the plains, from real models: not on the lite level
+  const plains3d: Plains3D | null = env && quality !== 'lite' && options.plains?.length ? createPlains(env, plainsOf(stage, options.plains, bush.trees), (material, extra) => litByLamps(material, { extra })) : null;
+  if (plains3d) {
+    scene.add(plains3d.group);
+    litMaterials.push(...plains3d.materials);
   }
-  const finish = gate(stage.finishAt);
-  for (const side of [-1, 1]) post(finish, side, 5.6);
-  finish.add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 1, reach * 2).translate(0, 5, 0), mat.paper));
-  const tile = (reach * 2) / 34;
-  const tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.5, tile), mat.ink, 34);
-  let placed = 0;
-  for (let row = 0; row < 2; row++) {
-    for (let i = row; i < 34; i += 2) {
-      spot.position.set(0, 4.75 + row * 0.5, -reach + (i + 0.5) * tile);
-      spot.rotation.set(0, 0, 0);
-      spot.scale.setScalar(1);
-      spot.updateMatrix();
-      tiles.setMatrixAt(placed++, spot.matrix);
+
+  // --- The gantries over the start, each split and the finish, with flags, barriers and tape, from real models
+  const furniture: Furniture | null = env ? createFurniture(env, stage, (material, extra) => litByLamps(material, { extra }), (along) => groundAt(hazards, along)) : null;
+  if (furniture) {
+    scene.add(furniture.group);
+    litMaterials.push(...furniture.materials);
+  } else {
+    // Without them, posts at the start, a chequered banner over the finish and a gold board at each split.
+    const gate = (distance: number): THREE.Group => {
+      const { x, y, ahead } = roadFrame(stage, distance);
+      const group = new THREE.Group();
+      group.position.set(x, 0, y);
+      // Turned so the group's x runs along the road and its z across it.
+      group.rotation.y = -Math.atan2(ahead[1], ahead[0]);
+      scene.add(group);
+      return group;
+    };
+    const reach = half + 1.5;
+    const post = (parent: THREE.Group, side: number, height: number): void => {
+      parent.add(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, height, 8).translate(0, height / 2, side * reach), mat.ink));
+    };
+    const start = gate(stage.startAt + START_GANTRY);
+    for (const side of [-1, 1]) {
+      post(start, side, 3.2);
+      start.add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 0.05).translate(0.45, 2.9, side * reach), mat.gold));
     }
-  }
-  finish.add(tiles);
-  // A gate at each split: two posts and a gold board across the road, so a sector ends somewhere you can see.
-  for (const at of stage.checkpoints) {
-    const split = gate(at);
-    split.position.y = groundAt(hazards, at);
-    for (const side of [-1, 1]) post(split, side, 4.6);
-    split.add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.7, reach * 2).translate(0, 4.25, 0), mat.gold));
+    const finish = gate(stage.finishAt);
+    for (const side of [-1, 1]) post(finish, side, 5.6);
+    finish.add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 1, reach * 2).translate(0, 5, 0), mat.paper));
+    const tile = (reach * 2) / 34;
+    const tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.5, tile), mat.ink, 34);
+    let placed = 0;
+    for (let row = 0; row < 2; row++) {
+      for (let i = row; i < 34; i += 2) {
+        spot.position.set(0, 4.75 + row * 0.5, -reach + (i + 0.5) * tile);
+        spot.rotation.set(0, 0, 0);
+        spot.scale.setScalar(1);
+        spot.updateMatrix();
+        tiles.setMatrixAt(placed++, spot.matrix);
+      }
+    }
+    finish.add(tiles);
+    // A gate at each split: two posts and a gold board across the road, so a sector ends somewhere you can see.
+    for (const at of stage.checkpoints) {
+      const split = gate(at);
+      split.position.y = groundAt(hazards, at);
+      for (const side of [-1, 1]) post(split, side, 4.6);
+      split.add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.7, reach * 2).translate(0, 4.25, 0), mat.gold));
+    }
   }
 
   // --- The car: the model of the STI (`carModel.ts`) at road size, or a stand-in if it could not be had
@@ -1652,12 +1666,22 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
       // A small bob as it goes; one knocked aside says how high it is itself.
       animal.position.set(where.x, where.lift ?? Math.abs(Math.sin((where.x + where.y) * 1.7)) * 0.06, where.y);
       animal.rotation.set(where.roll ?? 0, -where.heading, 0);
+      animal.userData.down = Boolean(where.roll);
     }
     for (const [kind, flock] of Object.entries(flocks)) for (let i = (used[kind] ?? -1) + 1; i < flock.length; i++) flock[i]!.visible = false;
     const now = performance.now();
     const step = Math.min(0.1, (now - lastDrawn) / 1000);
     lastDrawn = now;
-    for (const [animal, mixer] of mixers) if (animal.visible) mixer.update(step);
+    for (const [animal, mover] of movers) {
+      // One knocked over lies still.
+      if (!animal.visible || animal.userData.down) continue;
+      // Its walk played at the pace it is going over the ground.
+      const speed = step > 0 && Number.isFinite(mover.x) ? Math.hypot(animal.position.x - mover.x, animal.position.z - mover.y) / step : 0;
+      [mover.x, mover.y] = [animal.position.x, animal.position.z];
+      mover.step(speed, step);
+    }
+    plains3d?.update(step, eye.x, eye.y);
+    furniture?.update(step, eye.x, eye.y);
 
     const count = Math.min(view.dust.length, mostDust);
     for (let i = 0; i < count; i++) {
@@ -1772,6 +1796,9 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     for (const old of environments) old.dispose();
     gone = true;
     bush3d?.dispose();
+    plains3d?.dispose();
+    furniture?.dispose();
+    looks.dispose();
     mirrored?.dispose();
     mirror.mirrorMap.value = null;
     pmrem.dispose();

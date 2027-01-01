@@ -42,7 +42,7 @@ The stages are built in code from a list of points (`src/game/stages.ts`): the r
 - **Damage, tyre wear, weather.** They add rules without adding learning.
 - **A career, unlocks or currency.** The three stages are open from the start.
 - **Accounts.** The board takes a name, nothing more.
-- **Paid models, recordings or brand artwork.** The game's car is a free CC BY model, credited in the README and beside it in `public/car/LICENSE.txt`. The sound is free recordings, CC0 and CC BY 4.0 (`public/sound/CREDITS.md`). Everything else is drawn in code.
+- **Paid models, recordings or brand artwork.** The game's car is a free CC BY model, credited in the README and beside it in `public/car/LICENSE.txt`. The sound is free recordings, CC0 and CC BY 4.0 (`public/sound/CREDITS.md`). The stage's ground, skies, trees, animals and race furniture are free CC0 and CC BY 4.0 models (`public/env/CREDITS.md`). The gantries' banners are our own words (START, SECTOR 1 to 3, FINISH), with no one's logo on them.
 
 ## Scope
 
