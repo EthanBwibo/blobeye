@@ -20,7 +20,7 @@ Ten sheets, on a laptop or a phone.
 - **The car.** A detailed 3D model of a tuned Hawkeye STI (the 2005 facelift) on the blueprint, in clearcoat blue with gold wheels, lit by a studio. An X-ray sheet turns the body to its outlines to show the drivetrain, and the dive into the engine goes through the same X-ray.
 - **Scroll turns the drawing.** The engine chapter has five sheets and five camera angles: three-quarter, plan, front, underside, and one to play with.
 - **The firing order plays live.** Cylinders flash and glow 1-3-2-4 and exhaust pulses travel down the pipes to the collector. The turbo, intercooler, intake manifold and timing belt cover are drawn and named around the engine.
-- **Hold to rev.** The exhaust note is generated in the browser from the same model that drives the drawing.
+- **Hold to rev.** The engine is recordings of a real STI, played at the revs of the same model that drives the drawing.
 - **Unequal or equal headers.** Switch them and watch the pulses bunch up or even out, and hear the beat change.
 - **The rally years.** A timeline of Subaru's world rally titles and Safari Rally wins, every entry sourced in `docs/FACTS.md`.
 - **The numbers.** The Hawkeye's Japanese and United States specs side by side.

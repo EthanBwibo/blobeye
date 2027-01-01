@@ -18,11 +18,28 @@ export interface SiteCar {
   setRolled(distance: number): void;
   /** Move on its fade-in by `dt` seconds. */
   step(dt: number): void;
+  /** The reflections the car's own materials show, in place of the scene's. */
+  setEnvironment(map: THREE.Texture): void;
   applyTheme(token: (name: string) => THREE.Color): void;
 }
 
 /** How long the car takes to fade in once it has come, in seconds. */
 const ARRIVAL = 0.8;
+/**
+ * The car's looks as the sheets show them, under the studio rather than the stage's sky. The glass is a dark tint
+ * that reflects; the amber, which the model has only inside its headlamps, where it reads as orange
+ * blotches, is a chrome reflector instead, and the lamps' own bowls are bright chrome rather than grey.
+ */
+const SHEET_LOOKS = {
+  paint: { envMapIntensity: 0.55 },
+  glass: { color: 0x243446, roughness: 0.03, metalness: 0.4, opacity: 0.7, envMapIntensity: 1.7 },
+  amber: { color: 0xe8ecf0, roughness: 0.12, metalness: 1, envMapIntensity: 1.2 },
+  headlamp: { color: 0xc9d0d8, roughness: 0.12, metalness: 0.9, envMapIntensity: 1.2 },
+} as const;
+/** The key light over the car's front quarter and the rim light behind it, for a studio product look. */
+const KEY = { at: [60, 90, 70], intensity: 0.9 } as const;
+const RIM = { at: [-70, 50, -80], intensity: 1.4 } as const;
+
 /**
  * How strongly each look shows in the X-ray, where not fully. The lamps' insides and the metal (the intercooler's
  * fins, the grille's mesh) are packed so tight that their edges pile up into a smudge.
@@ -85,6 +102,15 @@ export function createSiteCar(reducedMotion: boolean, model: Promise<CarModel | 
   let amount = 0;
   let shown = 1;
   let rolled = 0;
+  let environment: THREE.Texture | null = null;
+  // The studio's lights, parts of the car: they dim as it fades or turns to its X-ray, so the engine is lit as before.
+  const lights = [KEY, RIM].map(({ at, intensity }) => {
+    const light = new THREE.DirectionalLight(0xffffff, 0);
+    light.position.set(at[0], at[1], at[2]);
+    light.userData.intensity = intensity;
+    group.add(light, light.target);
+    return light;
+  });
 
   const apply = (): void => {
     const there = shown * arrived;
@@ -96,6 +122,7 @@ export function createSiteCar(reducedMotion: boolean, model: Promise<CarModel | 
     for (const mesh of solids) mesh.visible = solid > 0.002;
     for (const mesh of ghosts) mesh.visible = there * amount > 0.002;
     xray.opacity.value = there * amount;
+    for (const light of lights) light.intensity = (light.userData.intensity as number) * solid;
     if (shade) shade.uniforms.opacity!.value = there * (1 - 0.6 * amount);
   };
 
@@ -104,9 +131,17 @@ export function createSiteCar(reducedMotion: boolean, model: Promise<CarModel | 
     if (theme) car.applyTheme(theme);
     car.setRolled(rolled);
     const seen = new Set<THREE.Material>();
+    for (const name of ['paint', 'glass', 'amber', 'headlamp'] as const) {
+      const material = (car.group.getObjectByName(name) as THREE.Mesh | undefined)?.material as THREE.MeshStandardMaterial | undefined;
+      if (!material) continue;
+      const { color, ...rest } = SHEET_LOOKS[name] as { color?: number } & THREE.MeshStandardMaterialParameters;
+      material.setValues(rest);
+      if (color !== undefined) material.color.set(color);
+    }
     car.group.traverse((part) => {
       if (!(part instanceof THREE.Mesh)) return;
       const material = part.material as THREE.Material;
+      if (environment && material instanceof THREE.MeshStandardMaterial) material.envMap = environment;
       if (material instanceof THREE.ShaderMaterial) {
         shade = material;
         return;
@@ -160,6 +195,15 @@ export function createSiteCar(reducedMotion: boolean, model: Promise<CarModel | 
       if (state !== 'ready' || arrived >= 1) return;
       arrived = Math.min(1, arrived + dt / ARRIVAL);
       apply();
+    },
+    setEnvironment(map) {
+      environment = map;
+      car?.group.traverse((part) => {
+        if (part instanceof THREE.Mesh && part.material instanceof THREE.MeshStandardMaterial) {
+          part.material.envMap = map;
+          part.material.needsUpdate = true;
+        }
+      });
     },
     applyTheme(token) {
       theme = token;

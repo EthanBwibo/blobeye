@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   CRANK_RADIUS,
   CYLINDERS,
@@ -332,6 +333,12 @@ export function createEngineScene(
   let lent = false;
   /** The car is out of the picture once it has gone this far. */
   const OUT_OF_SIGHT = 45;
+  /**
+   * The car's swing on the opening sheet, in radians: the heading it swings about, turned to show more of its side
+   * than the other whole-car sheets do, how far either way it goes, how fast the swing goes round, and how much
+   * further back the camera stands for it on a phone.
+   */
+  const HERO_SWING = { about: -0.28, reach: 0.12, speed: 0.22, narrowRoom: 0.16 };
   /** The angle the car turns to before it leaves, and how it gathers speed. */
   const AWAY_ANGLE = 2.4;
   const TURN_TIME = 1.4;
@@ -343,7 +350,9 @@ export function createEngineScene(
     const view = cameraAt(sheet, xray);
     want.position.set(...view.position);
     want.target.set(...view.target);
-    want.position.sub(want.target).multiplyScalar(cameraDistanceScale(camera.aspect, narrow, clearAbove)).add(want.target);
+    // On a phone the opening sheet's car, turned to show its side, is longer across than the engine: stand back a little.
+    const heroRoom = narrow ? 1 + HERO_SWING.narrowRoom * (1 - range(sheet, 0, 0.3)) * (1 - xray) : 1;
+    want.position.sub(want.target).multiplyScalar(cameraDistanceScale(camera.aspect, narrow, clearAbove) * heroRoom).add(want.target);
 
     const ease = reducedMotion ? 1 : 1 - Math.exp(-dt * 4.5);
     cam.position.lerp(want.position, ease);
@@ -371,10 +380,11 @@ export function createEngineScene(
     car.setXray(Math.max(xray, range(depth, 0.15, 0.55)));
     drivetrain.setOpacity(xray);
 
-    // The whole car turns slowly on the opening sheet, and comes round to face the camera as you scroll on.
+    // The car swings slowly on the opening sheet, and comes round to face the camera as you scroll on.
     // It stops turning, and squares up, for the X-ray.
-    if (!reducedMotion && sheet < 0.5 && xray === 0) turn = (turn + dt * 0.16) % (Math.PI * 2);
-    const unwound = turn > Math.PI ? turn - Math.PI * 2 : turn;
+    // On the opening sheet the car swings gently either side of its front three-quarter view, never head on.
+    if (!reducedMotion && sheet < 0.5 && xray === 0) turn = (turn + dt * HERO_SWING.speed) % (Math.PI * 2);
+    const unwound = HERO_SWING.about + HERO_SWING.reach * Math.sin(turn);
     // On the Safari sheet, the last one, it turns away and drives off.
     // With reduced motion it turns and stays parked.
     const onLast = sheet > DRIVE_OFF_SHEET - 0.03;
@@ -489,6 +499,11 @@ export function createEngineScene(
   boxUv(engine, 1);
   setHeaders(state.mode);
   lightStudio(renderer, scene);
+  // The car reflects a bright room of softboxes, made in code, rather than the dim studio the engine reflects: its
+  // clearcoat, glass and chrome pick up long highlights, as a car in a showroom does.
+  const room = new THREE.PMREMGenerator(renderer);
+  car.setEnvironment(room.fromScene(new RoomEnvironment(), 0.04).texture);
+  room.dispose();
   applyTheme();
   resize();
 

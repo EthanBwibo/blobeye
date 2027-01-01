@@ -33,7 +33,7 @@ describe('the car on the sheets', () => {
   it('is empty while the model is on its way, and says so', () => {
     const car = createSiteCar(true, new Promise(() => undefined));
     expect(car.state).toBe('loading');
-    expect(car.group.children).toHaveLength(0);
+    expect(drawn(car.group).solid).toHaveLength(0);
   });
 
   it('says so when the model cannot be had', async () => {
@@ -41,7 +41,7 @@ describe('the car on the sheets', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(car.state).toBe('missing');
-    expect(car.group.children).toHaveLength(0);
+    expect(drawn(car.group).solid).toHaveLength(0);
   });
 
   it('is the model, painted and solid, once it has come', async () => {
@@ -68,6 +68,21 @@ describe('the car on the sheets', () => {
     expect(drawn(car.group).xray).toHaveLength(xray.length);
     car.setXray(0);
     expect(drawn(car.group).xray).toHaveLength(0);
+  });
+
+  it('has no orange in its headlamps: their amber is chrome', async () => {
+    const car = await arrived();
+    const amber = (car.group.getObjectByName('amber') as THREE.Mesh).material as THREE.MeshStandardMaterial;
+    expect(amber.metalness).toBe(1);
+    expect(amber.color.getHexString()).toBe('e8ecf0');
+  });
+
+  it('lights the car from the studio only while it is solid', async () => {
+    const car = await arrived();
+    const lit = () => { const on: number[] = []; car.group.traverse((o) => o instanceof THREE.DirectionalLight && on.push(o.intensity)); return on; };
+    expect(Math.min(...lit())).toBeGreaterThan(0);
+    car.setXray(1);
+    expect(Math.max(...lit())).toBe(0);
   });
 
   it('fades out whole, the X-ray too', async () => {
