@@ -39,6 +39,7 @@ import { roadSoundOf, type Ear } from './roadSound';
 import { bearingInModel, blendOrbit, farShown, introCar, introDone, orbitOf, revealReach, swung, viewOf, type Orbit } from './intro';
 import type { Handoff } from '../scene/handoff';
 import { carModel, loadCarModel } from './carModel';
+import { envAssets, loadEnvAssets, photoSky, skyFor, type EnvAssets } from './envAssets';
 
 export interface RallyHost {
   /** The engine the sound listens to. The game sets its revs from the road speed, and where the tyres are. */
@@ -145,6 +146,8 @@ export const chosenLevel = (): QualityLevel =>
 interface Built {
   def: StageDef;
   level: QualityLevel;
+  /** The scenery it was built with: built again once it has come, if it had not. */
+  env: EnvAssets | null | undefined;
   stage: Stage;
   world: World;
   notes: Note[];
@@ -156,12 +159,13 @@ let failed = false;
 /** The automatic resolution, kept with the drawing between visits. It starts again at full size on a new level. */
 let scaling: Scaling = newScaling();
 function build(def: StageDef, level: QualityLevel): Built {
-  if (built && built.def.id === def.id && built.level === level) return built;
+  const env = envAssets(level);
+  if (built && built.def.id === def.id && built.level === level && built.env === env) return built;
   // Only one drawing at a time: a phone cannot hold several.
   built?.world.dispose();
   built = null;
   const stage = buildStageOf(def);
-  built = { def, level, stage, world: createWorld(stage, { bush: def.bush, quality: level, car: carModel() }), notes: paceNotes(stage) };
+  built = { def, level, env, stage, world: createWorld(stage, { bush: def.bush, quality: level, car: carModel(), env }), notes: paceNotes(stage) };
   return built;
 }
 
@@ -169,11 +173,15 @@ function build(def: StageDef, level: QualityLevel): Built {
 const CAR_PATIENCE = 8000;
 
 /**
- * Wait for the car's model (`carModel.ts`), so the stage is built with it: until it has come, it could not be
- * had, or `CAR_PATIENCE` has gone by. Never fails. Call it before `startRally`.
+ * Wait for the car's model (`carModel.ts`) and the scenery for the level (`envAssets.ts`), so the stage is built
+ * with them, and for a time of day's sky if it is known: until they have come, could not be had, or
+ * `CAR_PATIENCE` has gone by. Never fails. Call it before `startRally`.
  */
-export const readyToDrive = (): Promise<void> =>
-  Promise.race([loadCarModel(), new Promise((done) => setTimeout(done, CAR_PATIENCE))]).then(() => undefined);
+export const readyToDrive = (quality: QualityLevel = chosenLevel(), light?: Light): Promise<void> =>
+  Promise.race([
+    Promise.all([loadCarModel(), loadEnvAssets(quality), light && photoSky(quality) ? skyFor(light) : null]),
+    new Promise((done) => setTimeout(done, CAR_PATIENCE)),
+  ]).then(() => undefined);
 
 /**
  * Build the stage ahead of time, when the page is idle, so the cut from the drawing into the game is
@@ -190,7 +198,7 @@ export function warmRally(quality?: QualityLevel): void {
       failed = true;
     }
   };
-  void readyToDrive().then(() => {
+  void readyToDrive(quality ?? chosenLevel()).then(() => {
     if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 600 });
     else setTimeout(run, 0);
   });

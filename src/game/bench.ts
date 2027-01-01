@@ -38,7 +38,7 @@ export async function runBench(bench: NonNullable<PerfFlags['bench']>, engine: E
   const slowest = { ms: 0, at: 0 };
   let done = false;
   // The car's model first, so the run is timed with the car the stage draws.
-  await readyToDrive();
+  await readyToDrive(quality ?? chosenLevel(), bench.light);
   startRally({
     engine,
     stageId: stage,
