@@ -1,0 +1,67 @@
+{
+  "margin": 0.05,
+  "engine": [
+    {
+      "file": "engine-idle.mp3",
+      "rpm": 928,
+      "loop": 3.37481
+    },
+    {
+      "file": "engine-1400.mp3",
+      "rpm": 1426,
+      "loop": 0.62601
+    },
+    {
+      "file": "engine-2500.mp3",
+      "rpm": 2577,
+      "loop": 0.9329
+    },
+    {
+      "file": "engine-3500.mp3",
+      "rpm": 3565,
+      "loop": 1.84478
+    },
+    {
+      "file": "engine-4300.mp3",
+      "rpm": 4391,
+      "loop": 0.82365
+    },
+    {
+      "file": "engine-6300.mp3",
+      "rpm": 6326,
+      "loop": 1.13159
+    }
+  ],
+  "road": {
+    "gravel": {
+      "file": "gravel.mp3",
+      "loop": 11.2
+    },
+    "tarmac": {
+      "file": "tarmac.mp3",
+      "loop": 9.2
+    },
+    "water": {
+      "file": "water.mp3",
+      "loop": 4.2
+    },
+    "skid": {
+      "file": "skid.mp3",
+      "loop": 0.44
+    },
+    "wind": {
+      "file": "wind.mp3",
+      "loop": 9.2
+    }
+  },
+  "start": {
+    "file": "start.mp3",
+    "length": 4.39,
+    "settled": 3.2,
+    "rpm": 957
+  },
+  "splash": {
+    "file": "splash.mp3",
+    "length": 2.25
+  }
+}

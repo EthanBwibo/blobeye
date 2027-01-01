@@ -5,12 +5,12 @@ import type { CarState } from './handling';
 const parked = (heading = 0): CarState => ({ x: 100, y: 50, heading, vx: 0, vy: 0 });
 
 describe('the cameras', () => {
-  it('go round close chase, far chase, bonnet and cockpit, and back', () => {
-    expect(CAMERAS).toEqual(['close', 'far', 'bonnet', 'cockpit']);
+  it('go round close chase, far chase and bonnet, and back', () => {
+    expect(CAMERAS).toEqual(['close', 'far', 'bonnet']);
     let mode: CameraMode = CAMERAS[0];
     const seen: CameraMode[] = [mode];
     for (let i = 0; i < CAMERAS.length; i++) seen.push((mode = nextCamera(mode)));
-    expect(seen).toEqual(['close', 'far', 'bonnet', 'cockpit', 'close']);
+    expect(seen).toEqual(['close', 'far', 'bonnet', 'close']);
     for (const camera of CAMERAS) expect(CAMERA_NAMES[camera]).toBeTruthy();
   });
 
@@ -18,6 +18,10 @@ describe('the cameras', () => {
     for (const camera of CAMERAS) expect(readCamera(camera)).toBe(camera);
     expect(readCamera(null)).toBe('close');
     expect(readCamera('helicopter')).toBe('close');
+  });
+
+  it('put a player who had the old cockpit camera on the bonnet', () => {
+    expect(readCamera('cockpit')).toBe('bonnet');
   });
 
   it('put the far chase further back and higher than the close one, seeing further up the road', () => {
@@ -37,8 +41,8 @@ describe('the cameras', () => {
     expect(chase.reach).toBeGreaterThan(FAR_CHASE.distance + 1);
   });
 
-  it('only the bonnet and cockpit ride on the car', () => {
-    expect(CAMERAS.filter(onBoard)).toEqual(['bonnet', 'cockpit']);
+  it('only the bonnet rides on the car', () => {
+    expect(CAMERAS.filter(onBoard)).toEqual(['bonnet']);
   });
 
   it('look straight down the nose from the bonnet, whichever way the car points', () => {
@@ -54,21 +58,15 @@ describe('the cameras', () => {
     }
   });
 
-  it('sit the cockpit camera in the driver\u2019s seat, on the right, and ride with the car and its nose', () => {
-    // Heading 0 is along +x; the car's right is then +y.
+  it('ride with the car: up a crest they rise with it, and nose down the view tips down', () => {
     const car = parked(0);
-    const seat = mountView('cockpit', car).eye;
-    expect(seat.y - car.y).toBeCloseTo(MOUNTS.cockpit.right);
-    expect(MOUNTS.cockpit.right).toBeGreaterThan(0.2);
-    expect(seat.x - car.x).toBeLessThan(0.1);
-    // Up a crest it rises with the car; nose down, the view tips down.
-    expect(mountView('cockpit', car, 1.3).eye.height).toBeCloseTo(MOUNTS.cockpit.up + 1.3);
-    expect(mountView('cockpit', car, 0, 0.05).target.height).toBeLessThan(mountView('cockpit', car).target.height);
+    expect(mountView('bonnet', car, 1.3).eye.height).toBeCloseTo(MOUNTS.bonnet.up + 1.3);
+    expect(mountView('bonnet', car, 0, 0.05).target.height).toBeLessThan(mountView('bonnet', car).target.height);
   });
 
   it('widen the lens on the car with speed, less than the chase camera does, and not for reduced motion', () => {
-    expect(mountFov('cockpit', 0)).toBe(MOUNTS.cockpit.fov);
-    expect(mountFov('cockpit', 40)).toBeGreaterThan(mountFov('cockpit', 0));
+    expect(mountFov('bonnet', 0)).toBe(MOUNTS.bonnet.fov);
+    expect(mountFov('bonnet', 40)).toBeGreaterThan(mountFov('bonnet', 0));
     expect(mountFov('bonnet', 40) - mountFov('bonnet', 0)).toBeLessThan(chaseFov(40) - chaseFov(0));
     expect(mountFov('bonnet', 40, true)).toBe(MOUNTS.bonnet.fov);
   });

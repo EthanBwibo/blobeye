@@ -1,6 +1,6 @@
 /**
- * The number plates: white at the front and yellow at the back, the way Kenyan plates are, with a word
- * in place of a registration. Pure data. None of these is a real registration.
+ * The word on the share card's number plate, yellow the way a Kenyan rear plate is, in place of a
+ * registration. Pure data. None of these is a real registration.
  */
 
 export const PLATE_WORDS = ['GAPP3D', 'URM0M', 'SUBAWUU', 'BRAAAP', 'STUTUTU', 'B0XER', 'RUMBL3', 'MURRAM', 'SIDEWYS', 'N0 GRIP'] as const;
@@ -12,14 +12,5 @@ export function pickPlate(roll: number): PlateWord {
   return PLATE_WORDS[Math.floor(safe * PLATE_WORDS.length)]!;
 }
 
-/**
- * The word on this visit's plates: picked once for each load of the page, so the drawing, the game and the
- * share card agree.
- */
+/** The word on this visit's plate: picked once for each load of the page, so the game and the share card agree. */
 export const PLATE_WORD: PlateWord = pickPlate(Math.random());
-
-/** Where each plate sits and how big it is, in car units: its middle height, its width and its height. */
-export const PLATES = {
-  front: { y: 11.2, width: 9.4, height: 2.3 },
-  rear: { y: 17.85, width: 9.4, height: 2.5 },
-} as const;

@@ -54,3 +54,16 @@ export function clearFraction(): number | null {
   }
   return tallest ? 1 - tallest / window.innerHeight : null;
 }
+
+/**
+ * How far across a wide screen, in pixels, the boxed notes reach. The big-titled sheets (`.hero`), whose notes have
+ * no box and run wider, and the data sheets (see `clearFraction`) are left out: measured, they would push the
+ * picture off the right of the screen.
+ * Returns null on narrow screens, where the notes sit under the drawing.
+ */
+export function notesRight(): number | null {
+  if (window.innerWidth <= NARROW_WIDTH) return null;
+  let right = 0;
+  for (const panel of document.querySelectorAll<HTMLElement>('.view:not(.data):not(.hero) > .panel')) right = Math.max(right, panel.getBoundingClientRect().right);
+  return right || null;
+}

@@ -16,7 +16,7 @@ describe('the share card', () => {
       medal: 'SILVER',
       penalty: 'incl. +5 s penalty',
       plate: 'GAPP3D',
-      foot: 'Blobeye · unofficial fan project',
+      foot: 'Hawkeye · unofficial fan project',
     });
     const clean = cardWords({ ...run, medal: null, penalty: 0 });
     expect(clean.medal).toBe('NO MEDAL');
@@ -29,6 +29,6 @@ describe('the share card', () => {
   });
 
   it('names the file after the stage and the time, with nothing a file system minds', () => {
-    expect(cardFileName(run)).toBe('blobeye-hell-s-gate-1-17-45.png');
+    expect(cardFileName(run)).toBe('hawkeye-hell-s-gate-1-17-45.png');
   });
 });

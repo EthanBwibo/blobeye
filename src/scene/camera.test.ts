@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAMERA_KEYS, DIVE_OVER_BAY, DIVE_RISEN, DRIVE_OFF_SHEET, ENGINE_FIRST_SHEET, HERITAGE_SHEET, LAST_SHEET, SPECS_SHEET, cameraAt, cameraDistanceScale, diveDepth, narrowCentre, xrayAmount } from './camera';
+import { CAMERA_KEYS, DIVE_OVER_BAY, DIVE_RISEN, DRIVE_OFF_SHEET, ENGINE_FIRST_SHEET, HERITAGE_SHEET, LAST_SHEET, SPECS_SHEET, cameraAt, cameraDistanceScale, diveDepth, narrowCentre, wideShift, xrayAmount } from './camera';
 
 describe('narrowCentre', () => {
   it('puts the engine just below the middle of the space above the notes', () => {
@@ -17,10 +17,13 @@ describe('cameraAt', () => {
   it('sits exactly on a key at its own scroll position', () => {
     for (const key of CAMERA_KEYS) expect(cameraAt(key.at).position).toEqual(key.position);
   });
-  it('shows the same view of the whole car at the start, the specs table and the drive-off', () => {
-    expect(cameraAt(SPECS_SHEET)).toEqual(cameraAt(0));
-    expect(cameraAt(DRIVE_OFF_SHEET)).toEqual(cameraAt(0));
-    expect(cameraAt(LAST_SHEET + 3)).toEqual(cameraAt(0));
+  it('shows the whole car from the same place at the start, the specs table and the drive-off, closest at the start', () => {
+    const { fov, ...start } = cameraAt(0);
+    for (const sheet of [SPECS_SHEET, DRIVE_OFF_SHEET, LAST_SHEET + 3]) {
+      const { fov: later, ...view } = cameraAt(sheet);
+      expect(view).toEqual(start);
+      expect(fov).toBeLessThan(later);
+    }
   });
   it('has a key on every sheet, in scroll order', () => {
     const at = CAMERA_KEYS.map((k) => k.at);
@@ -148,5 +151,17 @@ describe('cameraDistanceScale', () => {
   });
   it('ignores the notes on wide screens', () => {
     expect(cameraDistanceScale(16 / 9, false, 0.1)).toBe(cameraDistanceScale(16 / 9, false));
+  });
+});
+
+describe('wideShift', () => {
+  it('draws a desktop picture a fifth of the width right of centre, as before', () => {
+    expect(wideShift(1440, 518)).toBe(288);
+    expect(wideShift(1366, 514)).toBeCloseTo(273.2);
+  });
+  it('centres the picture in the space the notes leave on a phone on its side', () => {
+    const width = 915;
+    const notes = 492;
+    expect(width / 2 + wideShift(width, notes)).toBe((notes + width) / 2);
   });
 });

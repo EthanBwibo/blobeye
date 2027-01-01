@@ -3,33 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Blobeye · Flat Four</title>
+  <title>Hawkeye · Flat Four</title>
   <meta name="description" content="An interactive blueprint of the Subaru Impreza WRX STI's flat-four engine. Scroll to turn the drawing, hold to rev, and hear why it rumbles. Unofficial fan project.">
   <meta name="theme-color" content="#0C3A8A">
   <!-- The link preview: what a chat app or a social site shows when the address is shared. -->
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Blobeye">
+  <meta property="og:site_name" content="Hawkeye">
   <meta property="og:url" content="https://blobeye.vercel.app/">
-  <meta property="og:title" content="Blobeye · The Subaru Impreza WRX STI as a blueprint">
-  <meta property="og:description" content="Scroll the 2004 STI and its flat-four engine as an interactive blueprint, hear it rumble, then drive it on a Safari Rally stage. Unofficial fan project.">
+  <meta property="og:title" content="Hawkeye · The Subaru Impreza WRX STI as a blueprint">
+  <meta property="og:description" content="Scroll the Hawkeye STI and its flat-four engine as an interactive blueprint, hear it rumble, then drive it on a Safari Rally stage. Unofficial fan project.">
   <meta property="og:image" content="https://blobeye.vercel.app/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="The blue Subaru Impreza WRX STI on a blueprint grid, beside the word Blobeye.">
+  <meta property="og:image:alt" content="The blue Subaru Impreza WRX STI on a blueprint grid, beside the word Hawkeye.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Blobeye · The Subaru Impreza WRX STI as a blueprint">
-  <meta name="twitter:description" content="Scroll the 2004 STI and its flat-four engine as an interactive blueprint, hear it rumble, then drive it on a Safari Rally stage.">
+  <meta name="twitter:title" content="Hawkeye · The Subaru Impreza WRX STI as a blueprint">
+  <meta name="twitter:description" content="Scroll the Hawkeye STI and its flat-four engine as an interactive blueprint, hear it rumble, then drive it on a Safari Rally stage.">
   <meta name="twitter:image" content="https://blobeye.vercel.app/og.png">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700;1,800&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <!-- The car's model, fetched alongside the code rather than after it: the first sheet waits on it. -->
+  <link rel="preload" href="./car/sti.glb" as="fetch" type="model/gltf-binary" crossorigin>
 </head>
 <body>
 <noscript><style>#intro{display:none}</style></noscript>
 <div id="intro" role="dialog" aria-modal="true" aria-labelledby="intro-title">
   <div class="card">
-    <div class="eyebrow">Blobeye · An interactive blueprint</div>
+    <div class="eyebrow">Hawkeye · An interactive blueprint</div>
     <p class="title" id="intro-title">Flat <span>four.</span></p>
     <p class="lede">Scroll to turn the drawing, hold to rev, and hear why it rumbles.</p>
     <div class="actions">
@@ -37,6 +37,7 @@
       <button class="btn" id="enterQuiet">Enter without sound (the neighbours say thanks)</button>
     </div>
     <p class="small">You can start or mute the engine at any time from the controls. Unofficial fan project.</p>
+    <p class="small">Made by Ethan Bwibo · <a href="./credits.html" target="_blank" rel="noopener">Credits &amp; licences</a></p>
   </div>
 </div>
 <div id="stage" aria-hidden="true">
@@ -46,6 +47,7 @@
   <div class="tag cyl" id="t3">3</div>
   <div class="tag cyl" id="t4">4</div>
   <div class="tag note" id="tfront">Front of car</div>
+  <div class="tag note" id="carLoading"></div>
 </div>
 <div id="nogl" hidden>This device could not start the 3D drawing. The notes below still read on their own.</div>
 
@@ -53,8 +55,10 @@
   <section class="view hero">
     <div class="panel"><div class="body">
       <div class="eyebrow">Impreza WRX STI · Sheet 1 of 10</div>
-      <h1>Blob<span>eye.</span></h1>
+      <h1>Hawk<span>eye.</span></h1>
       <p class="lede">A rally-bred sedan with a wing you could dry laundry on.</p>
+      <p class="sr-only">Drawing: the blue sedan in three-quarter view on a blueprint grid, with gold wheels, a bonnet scoop, a tall rear wing and the sharp headlamps of the 2005 facelift.</p>
+      <p class="small">The face from June 2005: sharper headlamps, and a grille Subaru styled on an aircraft's wings. Fans named it after a bird anyway.</p>
       <p class="cue">Scroll to open it up</p>
     </div></div>
   </section>
@@ -66,7 +70,9 @@
       <div class="body">
         <h2>Under the skin</h2>
         <p>Peel the paint away and it's mostly plumbing. <span class="more">The engine lies flat up front. Behind it, a line of shafts and differentials sends drive to all four wheels, so when one tyre gives up on the murram, the other three carry on with the job.</span></p>
+        <p class="more">Subaru calls it Symmetrical All-Wheel Drive: engine and gearbox sit in one line down the middle, so the weight is balanced side to side. The 2006 American STI has three differentials: limited-slip at the front and the rear, and one in the centre that the driver can set by hand or leave on automatic. Left alone, it sends 59% of the drive to the back.</p>
         <p class="small more">Simplified drawing. The real one has more hoses and more opinions.</p>
+        <p class="sr-only">Drawing: the body turns see-through to its outlines and the drivetrain shows inside it: the flat engine lying lengthways at the front with its turbo, the gearbox behind it holding the front and centre differentials, a shaft running back to the rear differential, and shafts out to all four wheels, each part labelled. A glow runs from the engine to the wheels, faster with the revs, 41% of it to the front and 59% to the rear.</p>
       </div>
     </div>
   </section>
@@ -76,6 +82,7 @@
       <div class="eyebrow">Impreza WRX STI · Sheet 3 of 10</div>
       <h2 class="big">Flat <span>four.</span></h2>
       <p class="lede">Under the bonnet scoop, the engine is lying down on the job. Four pistons, two each way, punching outward like a boxer's gloves.</p>
+      <p class="sr-only">Drawing: the body turns to an X-ray and the view dives into the engine bay, down to the flat-four engine, with the intake manifold on top of it and the intercooler above that, both labelled.</p>
       <p class="cue">Scroll to turn the drawing · Start the engine below</p>
     </div></div>
   </section>
@@ -87,6 +94,7 @@
         <h2>Lying down</h2>
         <p>Seen from above, the cylinders point left and right instead of up. <span class="more">Cylinders 1 and 3 sit on the car's right, 2 and 4 on its left, with 1 at the front.</span></p>
         <p class="more">Each piston has a partner moving the opposite way at the same instant, so their shaking largely cancels. The engine is also flat and wide, which keeps its weight low in the car. Lying down, but for a reason.</p>
+        <p class="sr-only">Drawing: the engine from above, with the front of the car marked. Cylinders 1 and 3 point to the car's right, 2 and 4 to its left, with their pistons sliding in and out in opposite pairs. The intake manifold sits on top, with a pipe down to each cylinder, labelled.</p>
       </div>
     </div>
   </section>
@@ -97,11 +105,12 @@
       <div class="body">
         <h2>1 – 3 – 2 – 4</h2>
         <p>Every cylinder fires once in two turns of the crankshaft, so one fires every half turn. <span class="more">The order goes right bank twice, then left bank twice.</span></p>
-        <div class="order" aria-label="Firing order, live">
+        <div class="order" role="group" aria-label="Firing order: 1, 3, 2, 4. The cylinder firing now is highlighted.">
           <div id="o1">1<small>RIGHT</small></div><div id="o3">3<small>RIGHT</small></div>
           <div id="o2">2<small>LEFT</small></div><div id="o4">4<small>LEFT</small></div>
         </div>
         <p class="small more">The drawing runs in slow motion at idle. The real thing doesn't wait for you.</p>
+        <p class="sr-only">Drawing: the engine from the front. Each cylinder flashes as it fires, in the order 1, 3, 2, 4, and the numbered boxes in these notes light up with it. The timing belt cover, labelled, is on the front of the engine.</p>
       </div>
     </div>
   </section>
@@ -113,13 +122,15 @@
         <h2>The rumble</h2>
         <p>The engine fires evenly. The rumble comes from the pipes. <span class="more">With unequal-length headers, one bank's exhaust travels further to the collector, so its pulses arrive late and the beat goes lopsided.</span></p>
         <p class="more">Engineers call it uneven exhaust pulses. Owners call it the reason they bought the car.</p>
-        <div class="timeline" aria-label="Exhaust pulses arriving at the collector over two crank turns">
+        <div class="timeline" role="img" aria-label="Exhaust pulses arriving at the collector over two crank turns">
           <i class="tick" id="k1"></i><i class="tick" id="k3"></i><i class="tick" id="k2"></i><i class="tick" id="k4"></i>
           <i class="head" id="head"></i>
         </div>
         <div class="gaps" id="gaps">Gaps<span class="wide"> between pulses</span>: 180° · 270° · 180° · 90°</div>
         <p class="more">Switch to <strong>Equal</strong> in the dock and the pulses space out evenly. Smoother, tidier, and somehow less fun.</p>
+        <p class="small more">Japan's STI switched to equal-length headers in 2002. The American one, with the bigger 2.5 litre engine, kept the rumble.</p>
         <p class="small">Pipe routing and delays are simplified<span class="more"> to make the effect easy to see and hear</span>.</p>
+        <p class="sr-only">Drawing: the engine from underneath, with a pipe from each cylinder to the collector. Pulses of exhaust travel down the pipes as each cylinder fires; with unequal headers, one bank's pipes are longer and its pulses arrive late. The turbo, labelled, sits behind the engine.</p>
       </div>
     </div>
   </section>
@@ -129,8 +140,9 @@
       <div class="strip"><span>Sheet 7 · Three-quarter view</span><span>Run it</span></div>
       <div class="body">
         <h2>Hold to rev</h2>
-        <p>Start the engine, then press and hold <strong>Rev</strong>. Go on. Nobody's asleep anyway. <span class="more">Flip the headers while it runs and listen to the beat change.</span></p>
-        <p class="small more">The sound is generated live in your browser from the same firing model as the drawing. Nothing is recorded.</p>
+        <p>Start the engine, then press and hold <strong>Rev</strong>. Go on. Nobody's asleep anyway. <span class="more">Flip the headers while it runs: the drawing's beat evens out, and the burble thins.</span></p>
+        <p class="small more">The sound is recorded, cut into loops and played faster as the revs rise. Every engine here has the rumble, so Equal only filters some of it out.</p>
+        <p class="sr-only">Drawing: the whole engine in three-quarter view, firing as it runs. Holding Rev speeds up the firing and the rev counter. The turbo and the intercooler are labelled.</p>
       </div>
     </div>
   </section>
@@ -157,26 +169,27 @@
 
   <section class="view data" id="specsSheet">
     <div class="panel specs">
-      <div class="strip"><span>Sheet 9 · Data</span><span>2004 WRX STI</span></div>
+      <div class="strip"><span>Sheet 9 · Data</span><span>Hawkeye WRX STI</span></div>
       <div class="body">
         <h2>Two engines</h2>
-        <p class="more">The 2004 car was sold with a 2.0 litre engine in Japan and a 2.5 litre one in the United States.</p>
+        <p class="more">The Hawkeye was sold with a 2.0 litre engine in Japan and a 2.5 litre one in the United States.</p>
         <table>
           <thead>
             <tr><td></td><th scope="col">Japan</th><th scope="col">Export · United States</th></tr>
           </thead>
           <tbody>
-            <tr><th scope="row">Engine</th><td>EJ207 turbo flat four<small>1,994 cc</small></td><td>EJ257 turbo flat four<small>2,457 cc</small></td></tr>
+            <tr><th scope="row">Engine</th><td>EJ207 turbo flat four<small>1,994 cc</small></td><td>EJ257 turbo flat four<small>2.5 litres</small></td></tr>
             <tr><th scope="row">Power</th><td>280 PS</td><td>300 hp<small>at 6,000 rpm</small></td></tr>
-            <tr><th scope="row">Torque</th><td>412 N·m<small>at 4,400 rpm</small></td><td>300 lb-ft<small>at 4,000 rpm</small></td></tr>
-            <tr class="more"><th scope="row">Weight</th><td>1,460 kg</td><td>3,263 lb</td></tr>
+            <tr><th scope="row">Torque</th><td>422 N·m<small>at 4,400 rpm</small></td><td>300 lb-ft<small>at 4,000 rpm</small></td></tr>
+            <tr class="more"><th scope="row">Weight</th><td>1,460 kg</td><td>3,351 lb</td></tr>
             <tr class="more"><th scope="row">Gearbox</th><td>6-speed manual</td><td>6-speed manual</td></tr>
             <tr class="more"><th scope="row">Fuel economy</th><td colspan="2">Let's talk about something else.</td></tr>
           </tbody>
         </table>
         <p class="small">Not affiliated with or endorsed by Subaru Corporation.</p>
-        <p class="small more">Japan: the sedan built from June 2004 to May 2005. United States: the 2004 model year. Each column is in the units it was published in.</p>
+        <p class="small more">Japan: the sedan built from June 2005 to May 2006. United States: the 2006 model year. Each column is in the units it was published in.</p>
         <p class="small more">Unofficial fan project. Subaru didn't ask for this.</p>
+        <footer class="small foot"><a href="./credits.html" target="_blank" rel="noopener">Credits &amp; licences</a> · Made by Ethan Bwibo: <a href="https://ethan-bwibo.vercel.app/" target="_blank" rel="noopener">Portfolio</a> · <a href="https://github.com/EthanBwibo" target="_blank" rel="noopener">GitHub</a> · <a href="https://www.linkedin.com/in/ethan-bwibo/" target="_blank" rel="noopener">LinkedIn</a></footer>
       </div>
     </div>
   </section>
@@ -204,7 +217,7 @@
   <div class="tach">
     <span class="lbl">RPM</span>
     <div class="bar"><i id="tbar"></i></div>
-    <output id="rpm">850</output>
+    <output id="rpm" aria-live="off">850</output>
   </div>
 </div>
 

@@ -44,27 +44,33 @@ export interface Rig {
 export const FAR_CHASE: Rig = { distance: 12.5, height: 4.6, stretch: 0.07, lookAhead: 9, lookHeight: 1.3 };
 
 /** The cameras, in the order C (or the camera button) goes round them. */
-export const CAMERAS = ['close', 'far', 'bonnet', 'cockpit'] as const;
+export const CAMERAS = ['close', 'far', 'bonnet'] as const;
 export type CameraMode = (typeof CAMERAS)[number];
-export const CAMERA_NAMES: Record<CameraMode, string> = { close: 'Close chase', far: 'Far chase', bonnet: 'Bonnet', cockpit: 'Cockpit' };
+export const CAMERA_NAMES: Record<CameraMode, string> = { close: 'Close chase', far: 'Far chase', bonnet: 'Bonnet' };
 
 /** The camera after this one. */
 export const nextCamera = (mode: CameraMode): CameraMode => CAMERAS[(CAMERAS.indexOf(mode) + 1) % CAMERAS.length]!;
-/** The camera kept on the device, or the close chase if there is none or it is not one of these. */
-export const readCamera = (stored: string | null): CameraMode => (CAMERAS as readonly string[]).includes(stored ?? '') ? (stored as CameraMode) : 'close';
-/** The chase rig for a camera. The bonnet and cockpit cameras keep the close one running, so going back to it is smooth. */
+/**
+ * The camera kept on the device, or the close chase if there is none or it is not one of these. The cockpit
+ * camera is gone (the car model has no inside), so a cockpit kept from before rides on the bonnet instead.
+ */
+export function readCamera(stored: string | null): CameraMode {
+  if (stored === 'cockpit') return 'bonnet';
+  return (CAMERAS as readonly string[]).includes(stored ?? '') ? (stored as CameraMode) : 'close';
+}
+/** The chase rig for a camera. The bonnet camera keeps the close one running, so going back to it is smooth. */
 export const rigFor = (mode: CameraMode): Rig => (mode === 'far' ? FAR_CHASE : CHASE);
 /** Whether a camera rides on the car rather than following it. */
-export const onBoard = (mode: CameraMode): mode is 'bonnet' | 'cockpit' => mode === 'bonnet' || mode === 'cockpit';
+export const onBoard = (mode: CameraMode): mode is 'bonnet' => mode === 'bonnet';
 
 /**
  * The cameras fixed to the car, in metres in the car's own frame: `ahead` of its middle, to its `right`, and
- * `up` from the ground. It looks `look` metres ahead and `drop` metres lower. The cockpit is the driver's
- * seat, on the right: the car is right-hand drive, as in Kenya.
+ * `up` from the ground. It looks `look` metres ahead and `drop` metres lower. The bonnet camera sits just in
+ * front of the model's scoop, about 0.25 m above the paint, so the bonnet fills the foot of the screen and the
+ * scoop stays behind it.
  */
 export const MOUNTS = {
-  bonnet: { ahead: 0.95, right: 0, up: 1.25, look: 30, drop: 1.1, fov: 65 },
-  cockpit: { ahead: -0.2, right: 0.37, up: 1.2, look: 30, drop: 1.5, fov: 71 },
+  bonnet: { ahead: 1.35, right: 0, up: 1.2, look: 30, drop: 2.6, fov: 65 },
 } as const;
 /** How much a camera on the car widens for each m/s: less than the chase camera, as the road rushing past does the rest. */
 export const MOUNT_FOV_GAIN = 0.12;
@@ -124,7 +130,7 @@ export function chaseView(chase: Chase, car: CarState, rig: Rig = CHASE): { eye:
  * Where a camera on the car is and what it looks at: straight down the nose, `lift` metres up with the car,
  * and tipped with the body by `pitch` radians (nose down is positive).
  */
-export function mountView(mode: 'bonnet' | 'cockpit', car: CarState, lift = 0, pitch = 0): { eye: Place; target: Place } {
+export function mountView(mode: 'bonnet', car: CarState, lift = 0, pitch = 0): { eye: Place; target: Place } {
   const m = MOUNTS[mode];
   const [fx, fy] = [Math.cos(car.heading), Math.sin(car.heading)];
   // The car's right, in the ground's terms: a quarter turn on from the nose.
@@ -134,7 +140,7 @@ export function mountView(mode: 'bonnet' | 'cockpit', car: CarState, lift = 0, p
 }
 
 /** The lens for a camera on the car, in degrees. `steady` keeps it fixed, for reduced motion. */
-export function mountFov(mode: 'bonnet' | 'cockpit', speed: number, steady = false): number {
+export function mountFov(mode: 'bonnet', speed: number, steady = false): number {
   return MOUNTS[mode].fov + (steady ? 0 : MOUNT_FOV_GAIN * Math.min(Math.abs(speed), 50));
 }
 

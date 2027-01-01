@@ -6,11 +6,26 @@
 import * as THREE from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+// Each test takes half a second alone, but the whole suite at once can push one past the usual 5 s.
+vi.setConfig({ testTimeout: 20_000 });
+
 vi.mock('three', async (load) => {
   const real = await load<typeof import('three')>();
-  /** Does everything a renderer is asked to, and draws nothing. */
+  /** Does everything a renderer is asked to, and draws nothing: what it is not given here, it does nothing for. */
   class WebGLRenderer {
+    constructor() {
+      return new Proxy(this, { get: (self, key) => (key in self ? self[key as keyof WebGLRenderer] : () => undefined) });
+    }
     domElement = {};
+    info = { autoReset: true, render: { calls: 0, triangles: 0 }, reset() {} };
+    xr = { enabled: false };
+    extensions = { has: () => true };
+    coordinateSystem = real.WebGLCoordinateSystem;
+    autoClear = true;
+    getDrawingBufferSize(into: { set(x: number, y: number): unknown }) {
+      into.set(800, 450);
+      return into;
+    }
     toneMapping = 0;
     toneMappingExposure = 1;
     setPixelRatio() {}
@@ -27,15 +42,13 @@ vi.mock('three', async (load) => {
   }
   return { ...real, WebGLRenderer };
 });
-// The studio's light is fetched from a file; there is none here, and the world does not need it to be built.
-vi.mock('../scene/studio', () => ({ lightStudio: () => undefined }));
 
 const { createWorld } = await import('./world');
 const { STAGES, buildStageOf } = await import('./stages');
 const { creaturesAt, newTrial } = await import('./stage');
 const { SKIES } = await import('./light');
 const { CAMERAS } = await import('./chase');
-const { createCar } = await import('../scene/carScene');
+const { readCarModel } = await import('./carModel.fixture');
 
 const saved = { window: globalThis.window, document: globalThis.document, getComputedStyle: globalThis.getComputedStyle, Element: globalThis.Element };
 beforeAll(() => {
@@ -74,6 +87,7 @@ describe.each(STAGES.map((def) => [def.name, def] as const))('the world for %s',
       dust: [],
       ghost: null,
       lamps: 1,
+      braking: 0,
     };
     expect(() => world.draw(view)).not.toThrow();
     world.applyTheme();
@@ -82,7 +96,7 @@ describe.each(STAGES.map((def) => [def.name, def] as const))('the world for %s',
     // An animal knocked over on its side, and one thrown up in the air.
     const struck = [{ ...animals[0]!, roll: Math.PI / 2, lift: 0.3 }, { ...animals[animals.length - 1]!, roll: 4, lift: 1.1 }];
     expect(() => world.draw({ ...view, animals: [...struck, ...animals.slice(1, -1)] })).not.toThrow();
-    // Every camera, round and back to the start, with the wheel at full lock: the cockpit is built, shown and hidden again.
+    // Every camera, round and back to the start, with the wheel at full lock.
     for (const camera of [...CAMERAS, 'close'] as const) expect(() => world.draw({ ...view, camera, steer: 1 })).not.toThrow();
     world.dispose();
   });
@@ -103,12 +117,12 @@ describe('the headlights', () => {
         for (const one of m === undefined ? [] : Array.isArray(m) ? m : [m]) materials.add(one);
       });
     }
-    const lit = [...materials].filter((m) => m instanceof THREE.MeshBasicMaterial && m.customProgramCacheKey().startsWith('lamps'));
+    const lit = [...materials].filter((m) => m instanceof THREE.MeshStandardMaterial && m.customProgramCacheKey().startsWith('lamps'));
     expect(lit.length).toBeGreaterThan(10);
     const shader = {
-      uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.basic.uniforms),
-      vertexShader: THREE.ShaderLib.basic.vertexShader,
-      fragmentShader: THREE.ShaderLib.basic.fragmentShader,
+      uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.standard.uniforms),
+      vertexShader: THREE.ShaderLib.standard.vertexShader,
+      fragmentShader: THREE.ShaderLib.standard.fragmentShader,
     };
     lit[0]!.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
     expect(shader.vertexShader).toContain('vLampWorld = (modelMatrix * lampWorld).xyz;');
@@ -123,39 +137,31 @@ describe('the headlights', () => {
   });
 });
 
-describe("the drawing's car, handed over on the way in", () => {
-  it("is driven in place of the world's own, cockpit and all, dissolves in with the stage, and goes back whole", () => {
+describe("the stage's car, the model of the STI", () => {
+  it('comes up through the sheet, brakes, takes every camera, races its ghost, and is thrown away with the world', async () => {
     const stage = buildStageOf(STAGES[0]!);
-    const world = createWorld(stage, {});
-    const lent = createCar();
-    const parent = new THREE.Group();
-    parent.add(lent.group);
-    world.adoptCar(lent);
-    // It is in the world's scene now, not the drawing's, at road size.
-    expect(lent.group.parent).toBeInstanceOf(THREE.Scene);
-    expect(lent.group.scale.x).toBeCloseTo(4.6 / 100, 9);
+    const model = await readCarModel();
+    const world = createWorld(stage, { car: model });
     const trial = newTrial(stage);
     const view = {
-      car: trial.car, steer: 0.5, rolled: 0, dive: 0, lean: 0, lift: 0, air: 0, animals: [], lamps: 0,
+      car: trial.car, steer: 0.5, rolled: 3, dive: 0, lean: 0, lift: 0, air: 0, animals: [], lamps: 0, braking: 1,
       eye: { x: trial.car.x - 8, y: trial.car.y, height: 3 }, target: { x: trial.car.x, y: trial.car.y, height: 1 },
       fov: 40, dust: [], ghost: null, shift: [-0.2, 0.04] as const,
     };
+    // On the way in, the stage opening round it on the drawing's shot.
     world.setReveal(0, trial.car, 0);
     expect(() => world.draw(view)).not.toThrow();
     world.setReveal(30, trial.car, 0.5);
-    // The cockpit goes with it.
-    expect(() => world.draw({ ...view, camera: 'cockpit', shift: undefined })).not.toThrow();
-    const cockpitParts = lent.group.children.length;
+    expect(() => world.draw({ ...view, shift: undefined })).not.toThrow();
     world.setReveal(Infinity);
-    world.releaseCar();
-    expect(lent.group.parent).toBeNull();
-    expect(lent.group.children.length).toBe(cockpitParts - 1);
-    // Throwing the world away leaves the drawing's car alone (the cockpit is the world's, and goes with it).
+    for (const camera of [...CAMERAS, 'close'] as const) expect(() => world.draw({ ...view, camera, shift: undefined })).not.toThrow();
+    // In a jump, with the lamps on, and the ghost beside it.
+    const ghost = { x: trial.car.x + 3, y: trial.car.y + 1, heading: trial.car.heading, height: 0 };
+    expect(() => world.draw({ ...view, shift: undefined, air: 0.6, lamps: 1, ghost })).not.toThrow();
+    // The car's own parts are the world's to throw away; the model they came from is not.
     const disposed = vi.fn();
-    lent.group.traverse((o) => void (o as THREE.Mesh).geometry?.addEventListener('dispose', disposed));
-    world.adoptCar(lent);
+    for (const part of [...model.body.values(), ...model.wheel.values()]) (part.material as THREE.Material).addEventListener('dispose', disposed);
     world.dispose();
     expect(disposed).not.toHaveBeenCalled();
-    expect(lent.group.parent).toBeNull();
   });
 });

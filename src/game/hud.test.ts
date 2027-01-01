@@ -3,8 +3,9 @@ import { CODRIVER, WRONG_WAY, angleToRoad, dueCalls, isStale, joinCalls, measure
 import { engineRpm, gearFor } from './handling';
 import { REV_METER, kmh, needleAngle, revMeterSvg } from './instruments';
 import { fitMap, minimapSvg } from './minimap';
-import { NOTES, cornerCaution, cornerNote, paceNotes, shownAt, type Note } from './notes';
-import { ARROW_TURN, arrowPath, caption, cautionSvg, cornerTone, signSvg, tone } from './paceIcons';
+import { NOTES, cornerCaution, cornerNote, paceNotes, stripAt, type Note } from './notes';
+import { ARROW_TURN, arrowPath, callHtml, cautionBadge, cornerPieces, cornerTone, hazardName, linkHtml, modifiers, signSvg, tone } from './paceIcons';
+import { stripKey, stripParts } from './paceStrip';
 import { sectorGap, sectorTimes } from './splits';
 import { buildStage, poseAt } from './stage';
 
@@ -46,92 +47,117 @@ describe('pace-note signs', () => {
   });
 
   it('finds the places in the list for the icons, the same as the written call', () => {
-    expect(shownAt(notes, stage.startAt - 500)).toBeNull();
+    expect(stripAt(notes, stage.startAt - 500)).toEqual([]);
     const first = notes[0]!;
-    expect(shownAt(notes, first.at - NOTES.lead)?.now).toBe(0);
+    expect(stripAt(notes, first.at - NOTES.ahead)[0]?.index).toBe(0);
   });
 });
 
 describe('pace-note icons', () => {
-  it('draw a tighter arrow for a lower grade', () => {
+  const numbers = (path: string) => path.match(/-?\d+(\.\d+)?/g)!.map(Number);
+
+  it('bend the arrow further for a tighter corner, and right back for a hairpin', () => {
     for (let g = 1; g < 6; g++) expect(ARROW_TURN[g]).toBeGreaterThan(ARROW_TURN[g + 1]!);
-    // The arrow for a hairpin comes back down the way it went up; a six barely bends.
-    expect(arrowPath(ARROW_TURN[1]).end[1]).toBeGreaterThan(arrowPath(ARROW_TURN[6]).end[1]);
+    // A six points on up the road; a one comes most of the way back round; a hairpin points back down.
+    const tipY = (pieces: ReturnType<typeof cornerPieces>) => arrowPath(pieces).end[1];
+    expect(tipY(cornerPieces(1, null))).toBeGreaterThan(tipY(cornerPieces(6, null)));
+    expect(tipY(cornerPieces(1, null, true))).toBeGreaterThan(60);
+  });
+
+  it('draw a corner that tightens or opens differently from one that holds', () => {
+    const [holds, tightens, opens] = ([null, 'tightens', 'opens'] as const).map((change) => arrowPath(cornerPieces(3, change)).line);
+    expect(new Set([holds, tightens, opens]).size).toBe(3);
   });
 
   it('stay inside the icon', () => {
     for (let g = 1; g <= 6; g++) {
-      const coords = arrowPath(ARROW_TURN[g]!).line.match(/-?\d+(\.\d+)?/g)!.map(Number);
-      for (const v of coords) {
-        expect(v).toBeGreaterThanOrEqual(0);
-        expect(v).toBeLessThanOrEqual(100);
+      for (const change of [null, 'tightens', 'opens'] as const) {
+        const { line, head } = arrowPath(cornerPieces(g, change));
+        for (const v of [...numbers(line), ...numbers(head)]) {
+          expect(v).toBeGreaterThanOrEqual(0);
+          expect(v).toBeLessThanOrEqual(100);
+        }
       }
     }
   });
 
-  it('mirror the arrow for a left and keep the number readable', () => {
+  it('mirror the arrow for a left', () => {
     const left = signSvg({ kind: 'corner', turn: 'Left', grade: 3, change: null, caution: 0 });
     const right = signSvg({ kind: 'corner', turn: 'Right', grade: 3, change: null, caution: 0 });
     expect(left).toContain('matrix(-1 0 0 1 100 0)');
     expect(right).not.toContain('matrix(');
-    expect(left).toMatch(/<text[^>]*>3<\/text>/);
   });
 
-  it('have one for every hazard, as inline SVG', () => {
-    for (const kind of ['crest', 'water', 'bridge', 'animals', 'sand', 'mud', 'washout', 'grid'] as const) expect(signSvg({ kind, caution: 1 })).toMatch(/^<svg[^>]*viewBox="0 0 100 100"[^]*<\/svg>$/);
-    expect(signSvg({ kind: 'rocks', side: 'Right', caution: 2 })).toContain('<path');
-    expect(signSvg({ kind: 'branch', side: 'Left', caution: 2 })).toContain('<path');
-    // Every animal shares the one antelope icon; its name goes under it.
+  it('have one for every hazard, as inline SVG, facing the side it is on', () => {
+    for (const kind of ['crest', 'water', 'bridge', 'sand', 'mud', 'washout', 'grid'] as const) expect(signSvg({ kind, caution: 1 })).toMatch(/^<svg[^>]*viewBox="0 0 100 100"[^]*<\/svg>$/);
+    expect(signSvg({ kind: 'rocks', side: 'Left', caution: 2 })).toContain('matrix(-1 0 0 1 100 0)');
+    expect(signSvg({ kind: 'rocks', side: 'Right', caution: 2 })).not.toContain('matrix(');
+    expect(signSvg({ kind: 'branch', side: 'Left', caution: 2 })).toContain('matrix(-1 0 0 1 100 0)');
+  });
+
+  it('draw each animal as itself, and name it', () => {
     const animals = (['zebra', 'giraffe', 'warthog', 'ostrich', 'flamingo'] as const).map((animal) => signSvg({ kind: 'animals', animal, caution: 1 }));
-    expect(new Set(animals).size).toBe(1);
-    expect(caption({ kind: 'animals', animal: 'warthog', caution: 2 })).toBe('Warthogs');
-    expect(caption({ kind: 'animals', caution: 2 })).toBe('Zebra');
-    expect(caption({ kind: 'branch', side: 'Right', caution: 2 })).toBe('Branch · keep left');
+    expect(new Set(animals).size).toBe(animals.length);
+    expect(hazardName({ kind: 'animals', animal: 'warthog', caution: 2 })).toBe('Warthogs');
+    expect(hazardName({ kind: 'animals', caution: 2 })).toBe('Zebra');
   });
 
-  it('colour a corner by how tight it is, the arrow and its number alike', () => {
+  it('colour a corner by how tight it is, and every hazard as a warning', () => {
     expect([1, 2, 3, 4, 5, 6].map(cornerTone)).toEqual(['red', 'red', 'amber', 'amber', 'green', 'green']);
     for (const grade of [1, 3, 6]) {
-      const svg = signSvg({ kind: 'corner', turn: 'Right', grade, change: null, caution: 0 });
-      // One colour for the whole icon: arrow and number both draw in currentColor, and nothing sets another.
-      expect(svg).toContain(`class="sign ${cornerTone(grade)}"`);
-      expect(svg).not.toMatch(/(fill|stroke)="(?!currentColor|none)/);
+      const card = callHtml({ sign: { kind: 'corner', turn: 'Right', grade, change: null, caution: 0 } });
+      expect(card).toContain(`class="note bend ${cornerTone(grade)}"`);
+      // Arrow and number both draw in the card's colour, and nothing sets another.
+      expect(card).not.toMatch(/(fill|stroke)="(?!currentColor|none)/);
+    }
+    for (const sign of [{ kind: 'crest', caution: 1 }, { kind: 'mud', caution: 2 }, { kind: 'animals', animal: 'giraffe', caution: 3 }, { kind: 'rocks', side: 'Left', caution: 2 }] as const) {
+      expect(tone(sign)).toBe('hazard');
+      expect(callHtml({ sign })).toContain('class="note warn hazard"');
     }
   });
 
-  it('draw every hazard in the one warning style, with rounded lines and no box', () => {
-    const hazards = [
-      { kind: 'crest', caution: 1 },
-      { kind: 'mud', caution: 2 },
-      { kind: 'animals', animal: 'giraffe', caution: 3 },
-      { kind: 'rocks', side: 'Left', caution: 2 },
-    ] as const;
-    for (const sign of hazards) {
-      expect(tone(sign)).toBe('hazard');
-      const svg = signSvg(sign);
-      expect(svg).toContain('class="sign hazard"');
-      expect(svg).toContain('stroke-linecap="round" stroke-linejoin="round"');
-      expect(svg).not.toContain('<rect');
-    }
-    expect(cautionSvg(2, 'red')).toContain('class="caution red"');
-    expect(cautionSvg(2)).toContain('class="caution hazard"');
+  it('put the number on a corner, the name on a hazard, and "Hairpin" on a hairpin', () => {
+    expect(callHtml({ sign: { kind: 'corner', turn: 'Left', grade: 4, change: null, caution: 0 } })).toContain('<b class="num">4</b>');
+    expect(callHtml({ sign: { kind: 'bridge', caution: 2 } })).toContain('<b class="word">Narrow bridge</b>');
+    const hairpin = callHtml({ sign: { kind: 'corner', turn: 'Right', grade: 1, change: null, caution: 3, hairpin: true } });
+    expect(hairpin).toContain('<b class="word">Hairpin</b>');
+    expect(hairpin).not.toContain('class="num"');
   });
 
   it('show caution as one, two or three exclamation marks', () => {
-    expect(cautionSvg(0)).toBe('');
-    expect(cautionSvg(1)).toContain('>!<');
-    expect(cautionSvg(2)).toContain('>!!<');
-    expect(cautionSvg(3)).toContain('>!!!<');
+    expect(cautionBadge(0)).toBe('');
+    expect(cautionBadge(1)).toContain('>!<');
+    expect(cautionBadge(2)).toContain('>!!<');
+    expect(cautionBadge(3)).toContain('>!!!<');
+    expect(callHtml({ sign: { kind: 'corner', turn: 'Left', grade: 5, change: null, caution: 0 } })).not.toContain('class="care"');
   });
 
-  it('carry a short caption', () => {
-    expect(caption({ kind: 'corner', turn: 'Left', grade: 2, change: 'opens', caution: 1 })).toBe('opens');
-    expect(caption({ kind: 'rocks', side: 'Right', caution: 2 })).toBe('Rocks · keep left');
+  it('carry chips for how a corner goes on, and what to do about a hazard', () => {
+    expect(modifiers({ kind: 'corner', turn: 'Left', grade: 2, change: 'opens', caution: 1 })).toEqual(['opens']);
+    expect(modifiers({ kind: 'corner', turn: 'Left', grade: 4, change: null, caution: 0 })).toEqual([]);
+    expect(modifiers({ kind: 'corner', turn: 'Left', grade: 1, change: null, caution: 3, hairpin: true })).toEqual(['handbrake']);
+    expect(modifiers({ kind: 'rocks', side: 'Right', caution: 2 })).toEqual(['keep left']);
+    expect(modifiers({ kind: 'branch', side: 'Left', caution: 2 })).toEqual(['keep right']);
+  });
+
+  it('join calls with a word or a distance', () => {
+    expect(linkHtml('into')).toContain('>into<');
+    expect(linkHtml(60)).toContain('60<small>m</small>');
+  });
+});
+
+describe('the strip of calls', () => {
+  it('keeps a key for each card and link while it stays up, so it is moved, not drawn again', () => {
+    const shown = [{ index: 3, link: 'into' as const }, { index: 4, link: null }];
+    expect(stripParts(notes, shown).map((p) => p.key)).toEqual(['c3', 'l3:into', 'c4']);
+    // One step on: the second card keeps its key.
+    expect(stripParts(notes, [{ index: 4, link: null }]).map((p) => p.key)).toEqual(['c4']);
+    expect(stripKey(shown)).not.toBe(stripKey([{ index: 3, link: 80 }, { index: 4, link: null }]));
   });
 });
 
 describe('the spoken co-driver', () => {
-  const note = (at: number, say: string): Note => ({ at, say, text: say, sign: { kind: 'water', caution: 1 } });
+  const note = (at: number, say: string): Note => ({ at, to: at, say, text: say, sign: { kind: 'water', caution: 1 } });
   const list = [note(200, 'Left four'), note(230, 'Caution, water'), note(600, 'Right three')];
 
   it('speaks a set time before the corner, the faster the car the further out, within limits', () => {

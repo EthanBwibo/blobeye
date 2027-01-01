@@ -35,6 +35,8 @@ export const DIVE_OVER_BAY = 0.62;
 type View = Pick<CameraKey, 'position' | 'target' | 'fov'>;
 /** The whole car, front three-quarter, on a long lens at door-handle height. */
 const WHOLE_CAR: View = { position: [40.3, 2.5, 50.8], target: [0, 1.0, -9.0], fov: 20 };
+/** The opening sheet: the same view on a slightly longer lens, so the car fills more of the sheet. */
+const HERO: View = { ...WHOLE_CAR, fov: 19 };
 /** The same view tipped down, which lifts the car to the top of the sheet and leaves the bottom for the timeline. */
 const ABOVE_TIMELINE: View = { ...WHOLE_CAR, target: [0, -4.0, -9.0] };
 /** Risen well above the car, out in front of it, before moving in. */
@@ -48,7 +50,7 @@ const OVER_BAY: View = { position: [0.7, 5.6, 3.25], target: [0, 0.2, 0.2], fov:
 const OVER_BONNET: View = { position: [3.5, 10.5, 24], target: [0, 1.2, 0.5], fov: 28 };
 
 export const CAMERA_KEYS: readonly CameraKey[] = [
-  { at: 0, ...WHOLE_CAR },
+  { at: 0, ...HERO },
   { at: DIVE_RISEN, ...RISEN }, // on the way in: up first
   { at: DIVE_OVER_BAY, ...OVER_BAY }, // then over the nose, looking down into the bay, before going down to the engine
   { at: 1, position: [5.6, 3.3, 7.0], target: [0, -0.2, 0] }, // engine, three-quarter
@@ -111,6 +113,15 @@ export function diveDepth(sheet: number): number {
 
 /** Below this width the notes sit under the drawing instead of beside it. */
 export const NARROW_WIDTH = 760;
+
+/**
+ * How far right of centre to draw the picture on a wide screen, in pixels: a fifth of the width, or further where
+ * the notes, reaching `notesRight` pixels across, take more than two fifths of it, so the picture centres in the space
+ * they leave. That is a short, wide screen such as a phone on its side.
+ */
+export function wideShift(width: number, notesRight: number): number {
+  return Math.max(width * 0.2, notesRight / 2);
+}
 
 /** On a narrow screen the engine and its exhaust need a space about this tall, as a share of the width. */
 const NARROW_DRAWING_HEIGHT = 0.8;

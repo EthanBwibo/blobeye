@@ -1,8 +1,12 @@
 /* The Safari stage: a full-screen game over the drawing sheet. It cuts in, with no fade. Loaded with the game, not with the page.
    Colours are the tokens at the top of src/styles.css. */
 #rally{position:fixed; inset:0; z-index:20; background:var(--haze); outline:0;
-  /* The stage's own colours that the theme does not set (src/game/world.ts): the grass verge, sand, mud,
-     rumble strips, edge markers and their reflectors, and the animals. The same in both themes. */
+  /* The stage's own colours (src/game/world.ts), at dusk: each thing's own colour, which the sun, the sky and
+     the grade then work on. The stage does not follow the page's light and dark themes, so these are set
+     here, over the theme's; dawn, midday and night have blocks of their own below. */
+  --savannah:#D8C48D; --murram:#B4552E; --murram-edge:#8C3D21; --scrub:#9A9F58; --acacia:#5C7838; --dust:#E3AC84;
+  --sky:#E9A765; --haze:#F5DDB6; --sun:#FFF3D6; --hills:#9C7F66; --rock:#8F8170; --bark:#5A4130; --stage-shade:#4A2E1C;
+  --water:#6FA3B8; --spray:#E4F1F4; --plank:#A8875C; --zebra:#F4F1E8; --stripe:#231F1C;
   --verge-grass:#A3A660; --sand:#E2C48E; --sand-ripple:#F3E2BC; --mud:#5E3B24; --kerb:#C8321E; --kerb-white:#F2EEE4;
   --marker:#EFEDE6; --reflector:#E8A33A;
   --giraffe:#D9A55B; --giraffe-patch:#7A4321; --warthog:#6E5A4C; --warthog-dark:#33261E;
@@ -22,6 +26,24 @@
 #rally .hud b{font-family:var(--f-display); font-style:italic; font-weight:800; font-size:40px; line-height:1;
   letter-spacing:.01em; font-variant-numeric:tabular-nums}
 #rally .clock{left:20px; top:20px; min-width:190px}
+/* The clock and the sectors are see-through, so the road and the sky show behind them */
+#rally .clock, #rally .splits{background:color-mix(in srgb,var(--paper-2) 72%,transparent)}
+/* The sector just done, a line in the clock for a moment: green if quicker than the best run's, red if slower */
+#rally .clock .sector{display:grid; grid-template-columns:auto 1fr; align-items:baseline; gap:0 8px; margin:2px -8px 0; padding:2px 8px; white-space:nowrap; animation:rally-split 2.6s ease-out;
+  /* as wide as the clock already is, not wider: the time to beat goes on a second line */
+  contain:inline-size}
+#rally .clock .sector[hidden], #rally.done .clock .sector{display:none}
+#rally .clock .sector i{font-style:normal; color:var(--ink-soft)}
+#rally .clock .sector u{text-decoration:none; font-family:var(--f-display); font-style:italic; font-weight:800; font-size:18px; letter-spacing:.01em; font-variant-numeric:tabular-nums}
+#rally .clock .sector em{font-style:normal; grid-column:1 / -1}
+#rally .clock .sector.ahead{--flash:var(--ahead)}
+#rally .clock .sector.behind{--flash:var(--fire)}
+#rally .clock .sector.ahead em{color:var(--ahead)}
+#rally .clock .sector.behind em{color:var(--fire)}
+/* a wash of the colour over whatever is behind it, fading */
+@keyframes rally-split{0%,40%{box-shadow:inset 0 0 0 100vmax color-mix(in srgb,var(--flash) 28%,transparent)}100%{box-shadow:inset 0 0 0 100vmax transparent}}
+/* With a penalty the clock grows a line: the sectors move down below it */
+#rally .clock:has(.penalty:not([hidden])) ~ .splits{top:126px}
 /* the right-hand column: the buttons, then the top ten under them */
 #rally .side{position:absolute; right:20px; top:20px; display:flex; flex-direction:column; align-items:flex-end; gap:8px}
 #rally .side .hud{position:static}
@@ -34,6 +56,7 @@
 }
 #rally .tool[aria-pressed="true"]{background:var(--ink); color:var(--paper)}
 #rally .tool:focus-visible{outline:2px solid var(--gold); outline-offset:2px}
+#rally .tool:disabled{opacity:.5; cursor:default}
 #rally .touch-only{display:none}
 #rally.touch .touch-only{display:inline-block}
 /* the stage picker on the start and finish panel */
@@ -67,6 +90,9 @@
 #rally .name .refused{color:var(--gold); font-size:12px; letter-spacing:.08em; text-transform:uppercase}
 #rally .name .refused:empty{display:none}
 #rally .keys{left:20px; bottom:20px; flex-direction:row; gap:18px; color:var(--ink-soft)}
+/* ?perf: the frame rate along the bottom edge (src/ui/perfOverlay.ts) */
+#rally .perf{position:absolute; left:50%; bottom:2px; transform:translateX(-50%); z-index:6; padding:1px 8px; background:var(--ink); color:var(--paper);
+  font-family:var(--f-mono); font-size:11px; letter-spacing:.04em; white-space:nowrap; font-variant-numeric:tabular-nums; pointer-events:none}
 #rally .way{position:absolute; left:0; top:0; height:5px; background:var(--gold); width:0}
 #rally .call{left:50%; top:22%; transform:translateX(-50%); align-items:center; text-align:center; padding:14px 22px; gap:6px}
 #rally .call b{font-size:56px}
@@ -81,23 +107,20 @@
 #rally .targets i{font-style:normal; color:var(--ink-soft)}
 #rally .targets i:empty{display:none}
 #rally .targets i small{display:block; font-size:9px; letter-spacing:.02em; text-transform:none; opacity:.85}
-#rally .targets .pace{flex-basis:100%; text-align:center; font-size:10px; text-transform:none}
+#rally .targets .pace-line{flex-basis:100%; text-align:center; font-size:10px; text-transform:none}
 #rally .targets i.won{color:var(--ink); font-weight:700; text-decoration:underline; text-underline-offset:3px}
-/* split times under the clock: green ahead of the best run, red behind it */
+/* split times under the clock at the finish, off the road while driving: green ahead of the best run, red behind it */
+#rally:not(.done) > .splits{display:none}
 #rally .splits{left:20px; top:108px; min-width:190px; gap:3px; font-variant-numeric:tabular-nums}
 #rally .splits span{display:grid; grid-template-columns:1fr auto 4.4em; gap:10px}
-#rally .splits i{font-style:normal; color:var(--ink-soft)}
+#rally .splits i{font-style:normal; color:var(--ink-soft); white-space:nowrap}
 #rally .splits u{text-decoration:none}
 #rally .splits em{font-style:normal; text-align:right}
 #rally .splits .ahead em{color:var(--ahead)}
 #rally .splits .behind em{color:var(--fire)}
-/* the co-driver's call, large at the top between the clock and the top ten */
-#rally .pace{left:50%; top:20px; transform:translateX(-50%); align-items:center; text-align:center; padding:10px 22px; gap:4px; max-width:calc(100% - 540px)}
-#rally .pace b{font-size:44px}
-#rally .pace em{font-style:normal; color:var(--ink-soft)}
 
-/* The time of day, picked for each run (src/game/light.ts). Dusk is the stage as the theme colours it,
-   so it has no block here; dawn and midday bring their own colours, the same in both themes. */
+/* The time of day, picked for each run (src/game/light.ts). Dusk is the block at the top; dawn, midday and
+   night bring their own colours, the same in both themes. */
 #rally[data-light="dawn"]{
   --sky:#8E9FC4; --haze:#F2CFC0; --sun:#FFE0BF; --hills:#7A7590; --savannah:#C4B78F; --murram:#A5583C; --murram-edge:#7F4130;
   --scrub:#8A9462; --acacia:#4E6A42; --dust:#D9AE98; --rock:#837A78; --bark:#4F3E38; --stage-shade:#3E2A26;
@@ -120,43 +143,64 @@
   --ostrich:#0E0C0B; --ostrich-pale:#4A4038; --flamingo:#5A3436; --flamingo-dark:#120C0C;
   --tail-red:#E0281E; --tail-glow:#FF5A40;
 }
-#rally .call small{font-size:10px; color:var(--ink-soft)}
+#rally .call small{font-size:10px; color:var(--ink-soft); line-height:1.6}
+#rally .call small a{color:inherit; text-transform:none}
 
-/* The co-driver's calls (src/game/paceIcons.ts): the next one large at the top centre, the one after smaller beside it */
-#rally .pace{position:absolute; left:50%; top:16px; transform:translateX(-50%); display:flex; align-items:flex-start; gap:12px; pointer-events:none}
-#rally .pace .note{display:flex; flex-direction:column; align-items:center; gap:4px; padding:12px 18px 10px; color:#F4F1EA;
-  /* No box: the icons float on a soft dark glow that fades out at the edges */
-  background:radial-gradient(closest-side,rgba(6,8,12,.62),rgba(6,8,12,.34) 62%,transparent);
-  font-family:var(--f-mono); font-size:11px; letter-spacing:.12em; text-transform:uppercase;
-  text-shadow:0 0 6px rgba(0,0,0,.9),0 1px 2px rgba(0,0,0,.9)}
-#rally .pace .icons{display:flex; align-items:flex-start; gap:6px}
-#rally .pace svg{filter:drop-shadow(0 0 5px rgba(0,0,0,.75)) drop-shadow(0 1px 1px rgba(0,0,0,.6))}
-#rally .pace .sign{width:112px; height:112px; display:block}
-#rally .pace .caution{width:44px; height:40px; display:block}
-/* Corner severity by grade, arrow and number alike; every hazard in the one warning colour */
-#rally .pace .red{color:#FF4D4D}
-#rally .pace .amber{color:#FFA62B}
-#rally .pace .green{color:#4ADE80}
-#rally .pace .hazard{color:#FFD84A}
-#rally .pace .then{padding:6px 12px 6px; opacity:.8}
-#rally .pace .then .sign{width:56px; height:56px}
-#rally .pace .then .caution{width:24px; height:22px}
-#rally .pace svg text{fill:currentColor; stroke:none; font-family:var(--f-display); font-style:italic; font-weight:800}
-#rally .pace .grade{font-size:34px}
+/* The co-driver's calls (src/game/paceStrip.ts, drawn in src/game/paceIcons.ts): a strip at the top, below the
+   buttons, the next call large and in the middle, the ones after it smaller to its right with "into", "and" or
+   a distance between. A corner is a dark card in its grade's colour; a hazard a yellow warning card. */
+#rally :is(.pace,.shout){position:absolute; top:104px; pointer-events:none; font-family:var(--f-display);
+  --red:#FF5147; --amber:#FFB21E; --green:#3FE08A; --warn:#FFD23F; --warn-deep:#F2B200; --warn-ink:#17130C}
+#rally .pace{left:calc(50% - var(--lead) / 2); --lead:228px; display:flex; align-items:center; gap:8px}
+#rally .pace.warm{z-index:-1}
+#rally :is(.pace,.shout) .note{--tone:var(--green); position:relative; flex:none; display:grid; grid-template-columns:auto auto;
+  grid-template-areas:"glyph title" "mods mods"; align-items:center; justify-content:center; column-gap:4px; row-gap:3px;
+  padding:6px 12px 7px 8px; border-radius:12px; transform-origin:0 0; color:var(--tone);
+  background:linear-gradient(180deg,rgba(26,28,34,.93),rgba(9,10,13,.9));
+  box-shadow:0 4px 14px rgba(0,0,0,.35),inset 0 0 0 1.5px rgba(255,255,255,.1),inset 0 3px 0 var(--tone)}
+#rally .pace .red{--tone:var(--red)}
+#rally .pace .amber{--tone:var(--amber)}
+#rally .pace .green{--tone:var(--green)}
+#rally :is(.pace,.shout) .note.warn{--tone:var(--warn-ink); color:var(--warn-ink); background:linear-gradient(180deg,var(--warn),var(--warn-deep));
+  box-shadow:0 4px 14px rgba(0,0,0,.35),inset 0 0 0 2.5px var(--warn-ink),inset 0 0 0 4.5px var(--warn)}
+#rally :is(.pace,.shout) .glyph{grid-area:glyph; width:48px; height:48px; display:block}
+#rally .pace .glyph .cut{stroke:var(--warn)}
+#rally .pace .num{grid-area:title; font-style:italic; font-weight:800; font-size:46px; line-height:.8; padding-right:2px}
+#rally :is(.pace,.shout) .word{grid-area:title; font-style:italic; font-weight:800; font-size:19px; line-height:.92; text-transform:uppercase;
+  letter-spacing:.02em; max-width:5.6em}
+#rally .pace .mods{grid-area:mods; display:flex; justify-content:center; gap:4px}
+#rally .pace .mods i{font-style:normal; font-family:var(--f-mono); font-weight:500; font-size:10px; letter-spacing:.1em; text-transform:uppercase;
+  line-height:1; padding:3px 6px 2px; border-radius:4px; background:var(--tone); color:#111; white-space:nowrap}
+#rally .pace .warn .mods i{color:var(--warn)}
+#rally .pace .care{position:absolute; top:-7px; right:-7px; padding:1px 5px 0; border-radius:8px; background:#E4222B; color:#fff;
+  box-shadow:0 0 0 2px #fff,0 2px 6px rgba(0,0,0,.4); font-style:italic; font-weight:800; font-size:14px; line-height:1.1; letter-spacing:.06em}
+/* the next call, large */
+#rally :is(.pace,.shout) .note.lead, #rally .shout .note{width:var(--lead,228px); box-sizing:border-box; padding:10px 16px 10px 10px; column-gap:10px; row-gap:6px; border-radius:16px}
+#rally :is(.pace .lead,.shout) .glyph{width:96px; height:96px}
+#rally .pace .lead .num{font-size:92px}
+#rally :is(.pace .lead,.shout) .word{font-size:30px}
+#rally .pace .lead .mods i{font-size:12px; padding:4px 8px 3px}
+#rally .pace .lead .care{top:-10px; right:-10px; font-size:20px; padding:1px 8px 0; border-radius:11px}
+/* between two calls */
+#rally .pace .link{flex:none; transform-origin:0 0; padding:4px 8px 3px; border-radius:999px; background:rgba(9,10,13,.84);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.16); font-family:var(--f-mono); font-weight:500; font-size:11px; letter-spacing:.1em;
+  text-transform:uppercase; color:#F6F3EC; white-space:nowrap}
+#rally .pace .link small{font-size:.85em; margin-left:1px; opacity:.7; text-transform:none; letter-spacing:0}
+/* a call just passed, fading out where it was */
+#rally .pace .gone{position:absolute; margin:0}
+/* as many calls as there is room for between the clock and the top ten: three on a wide screen, two, or one */
+@media (max-width:1599px){#rally:not(.touch) .pace > :nth-child(n+4):not(.gone){display:none}}
+@media (max-width:1179px){#rally:not(.touch) .pace > :nth-child(n+2):not(.gone){display:none}}
+/* a call off the notes ("Lights!"), for a moment, low in the middle: the count is up at the top when it comes */
+#rally .shout{top:auto; bottom:72px; left:50%; transform:translateX(-50%)}
+#rally .shout .note{animation:rally-shout 2.6s ease-out forwards}
+@keyframes rally-shout{0%{opacity:0; transform:scale(.8)} 8%{opacity:1; transform:scale(1.05)} 14%{transform:none} 85%{opacity:1} 100%{opacity:0}}
+@keyframes rally-shout-still{0%{opacity:1} 100%{opacity:0}}
 #rally .sr{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
 
-/* a sector just done, flashed under the calls: green if quicker than the best run's, red if slower */
-#rally .sector{left:50%; top:196px; transform:translateX(-50%); align-items:center; text-align:center; padding:8px 20px; animation:rally-sector .5s ease-out}
-#rally .sector b{font-size:34px}
-#rally .sector em{font-style:normal; font-weight:500}
-#rally .sector.ahead{border-color:var(--ahead)}
-#rally .sector.ahead em{color:var(--ahead)}
-#rally .sector.behind{border-color:var(--fire)}
-#rally .sector.behind em{color:var(--fire)}
 #rally .splits .flash{animation:rally-row 2.6s ease-out}
 #rally .splits .ahead.flash{--flash:var(--ahead)}
 #rally .splits .behind.flash{--flash:var(--fire)}
-@keyframes rally-sector{from{transform:translateX(-50%) scale(1.25); background:color-mix(in srgb,var(--paper-2) 40%,transparent)}}
 @keyframes rally-row{0%,40%{background:color-mix(in srgb,var(--flash) 28%,transparent)}100%{background:transparent}}
 
 /* WRONG WAY, across the middle of the screen */
@@ -165,11 +209,14 @@
   cursor:pointer; font:inherit; font-family:var(--f-mono); font-size:14px; letter-spacing:.12em; text-transform:uppercase; pointer-events:auto}
 #rally .reset small{border:1.5px solid currentColor; padding:1px 7px; font-size:11px}
 #rally .reset:focus-visible{outline:2px solid var(--gold); outline-offset:2px}
-#rally .wrongway{position:absolute; left:50%; top:42%; transform:translate(-50%,-50%); padding:4px 34px; color:var(--paper);
-  background:var(--fire); border:3px solid var(--ink); font-family:var(--f-display); font-style:italic; font-weight:800;
-  font-size:clamp(56px,9vw,120px); line-height:1.05; letter-spacing:.03em; text-transform:uppercase; white-space:nowrap;
-  animation:rally-wrong .55s ease-in-out infinite alternate}
-@keyframes rally-wrong{to{opacity:.55}}
+#rally .wrongway{position:absolute; left:50%; top:40%; transform:translate(-50%,-50%); display:flex; align-items:center; gap:.22em;
+  padding:.1em .32em .06em; color:#fff; background:linear-gradient(180deg,#F0323A,#B3121A); border-radius:.2em;
+  box-shadow:0 12px 36px rgba(0,0,0,.45),inset 0 0 0 .05em #fff,inset 0 0 0 .09em #C4141C; font-family:var(--f-display); font-style:italic;
+  font-weight:800; font-size:clamp(48px,7.5vw,104px); line-height:1; letter-spacing:.02em; text-transform:uppercase; white-space:nowrap;
+  text-shadow:0 .03em 0 rgba(0,0,0,.3); animation:rally-wrong .6s ease-in-out infinite alternate}
+#rally .wrongway svg{width:.7em; height:.7em; flex:none}
+#rally .wrongway svg:last-child{transform:scaleX(-1)}
+@keyframes rally-wrong{to{transform:translate(-50%,-50%) scale(1.05)}}
 
 /* the minimap, bottom left above the keys: the stage, its sector gates, and the car */
 #rally .minimap{left:20px; bottom:62px; padding:6px}
@@ -199,7 +246,8 @@
 #rally .codriver:focus-visible{outline:2px solid var(--gold); outline-offset:2px}
 
 @media (prefers-reduced-motion:reduce){
-  #rally .sector,#rally .splits .flash,#rally .wrongway{animation:none}
+  #rally .clock .sector,#rally .splits .flash,#rally .wrongway{animation:none}
+  #rally .shout .note{animation:rally-shout-still 2.6s steps(1,end) forwards}
 
 }
 
@@ -220,7 +268,7 @@
 }
 #rally .pads{display:none}
 #rally.touch .pads{display:block; position:absolute; inset:0; pointer-events:none; opacity:.72}
-#rally.touch .keys, #rally.touch .sector, #rally.touch .pace .then, #rally.touch .gauges .readout span, #rally.touch .gauges .readout b[data-speed]{display:none}
+#rally.touch .keys, #rally.touch .gauges .readout span, #rally.touch .gauges .readout b[data-speed]{display:none}
 
 /* the steering wheel, bottom left: dragged left and right, it springs back to the middle when let go */
 #rally .pads .wheel{
@@ -278,17 +326,36 @@
 #rally.touch .hud{padding:4px 8px; font-size:9px}
 #rally.touch .hud b{font-size:24px}
 #rally.touch .clock{left:var(--l); top:var(--edge); min-width:0}
+/* The clock here is only as wide as its time, with the rev meter under it: the sector just done sits beside
+   it, in the sky between the clock and the next call */
+#rally.touch .clock .sector{position:absolute; left:100%; top:-1.5px; margin:0 0 0 6px; padding:4px 8px; contain:none;
+  background:inherit; border:1.5px solid var(--ink)}
+#rally.touch .clock .sector u{font-size:16px}
 #rally.touch .gauges{left:var(--l); right:auto; top:calc(var(--edge) + 52px); bottom:auto; transform:none; gap:4px; padding:2px 8px 2px 2px}
+/* With a penalty the clock grows a line: the gauges move down below it */
+#rally.touch .clock:has(.penalty:not([hidden])) ~ .gauges{top:calc(var(--edge) + 70px)}
 #rally.touch .gauges .revs{width:62px; height:54px}
 #rally.touch .gauges .readout{min-width:0}
 #rally.touch .gauges .readout b{font-size:22px}
 #rally.touch .way{display:none}
 
 /* the next call, top centre, small. A big call (the count, Go) takes its place while it is up. */
-#rally.touch .pace{top:var(--edge); gap:6px}
-#rally.touch .pace .note{padding:4px 8px 3px; font-size:9px}
-#rally.touch .pace .sign{width:56px; height:56px}
-#rally.touch .pace .caution{width:24px; height:22px}
+#rally.touch .pace{top:var(--edge); --lead:150px; gap:6px}
+#rally.touch .pace > :nth-child(n+4):not(.gone){display:none}
+#rally.touch .pace .note{padding:4px 8px 5px 5px; border-radius:10px}
+#rally.touch .pace .glyph{width:36px; height:36px}
+#rally.touch .pace .num{font-size:34px}
+#rally.touch .pace .word{font-size:14px}
+#rally.touch .pace .mods i{font-size:8px; padding:2px 4px 1px}
+#rally.touch .pace .care{font-size:11px; top:-5px; right:-5px; padding:0 4px}
+#rally.touch .pace .link{font-size:9px; padding:3px 6px 2px}
+#rally.touch :is(.pace,.shout) .note.lead, #rally.touch .shout .note{padding:6px 10px 6px 6px; column-gap:6px; row-gap:4px; border-radius:12px}
+#rally.touch :is(.pace .lead,.shout) .glyph{width:58px; height:58px}
+#rally.touch .pace .lead .num{font-size:58px}
+#rally.touch :is(.pace .lead,.shout) .word{font-size:19px}
+#rally.touch .pace .lead .mods i{font-size:9px; padding:3px 5px 2px}
+#rally.touch .pace .lead .care{font-size:14px; top:-6px; right:-6px; padding:0 5px}
+#rally.touch .shout{bottom:calc(var(--b) + 8px); --lead:150px}
 #rally.touch.calling .pace{visibility:hidden}
 #rally.touch .wrongway{font-size:clamp(32px,7vw,60px); padding:2px 18px; top:38%}
 
@@ -312,6 +379,9 @@
 @media (orientation:landscape){
   #rally.touch.open:not(.done) .drawer{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; justify-items:stretch; width:100%; box-sizing:border-box}
   #rally.touch:not(.done) .drawer .splits{min-width:0}
+  /* Half the drawer is narrow on a phone held sideways: the label keeps to one line and the columns close up */
+  #rally.touch:not(.done) .drawer .splits span{grid-template-columns:auto 1fr 4.4em; gap:6px}
+  #rally.touch:not(.done) .drawer .splits u{text-align:right}
   #rally.touch:not(.done) .drawer .minimap{justify-self:end}
   #rally.touch:not(.done) .drawer .codriver{grid-column:1 / -1}
   #rally.touch:not(.done) .drawer .tools{grid-column:1 / -1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px}

@@ -1,5 +1,6 @@
 import type { EngineState } from '../engine/model';
 import type { Handoff } from '../scene/handoff';
+import type { RallyHost } from '../game/rally';
 
 export interface RallyGateHost {
   engine: EngineState;
@@ -11,6 +12,10 @@ export interface RallyGateHost {
   duckEngine(on: boolean): void;
   /** Take the car out of the drawing for the stage to drive, with the drawing's shot. Null where there is no drawing. */
   lendCar?(): Handoff | null;
+  /** Passed on to the game: told after each frame it draws (the `?perf` overlay). */
+  onFrame?: RallyHost['onFrame'];
+  /** Passed on to the game: the level `?quality` pins it to. */
+  quality?: RallyHost['quality'];
 }
 
 export interface RallyGate {
@@ -52,7 +57,9 @@ export function initRallyGate(host: RallyGateHost): RallyGate {
     let started = false;
     let lent: Handoff | null = null;
     try {
-      const { startRally } = await fetchGame();
+      const { readyToDrive, startRally } = await fetchGame();
+      // The car's model, if it has not come yet: the stage is built with it.
+      await readyToDrive();
       host.onStart();
       started = true;
       for (const el of behind) el.inert = true;
@@ -63,6 +70,8 @@ export function initRallyGate(host: RallyGateHost): RallyGate {
         handoff: lent,
         toggleSound: () => document.getElementById('sound')?.click(),
         duckEngine: host.duckEngine,
+        onFrame: host.onFrame,
+        quality: host.quality,
         onExit() {
           for (const el of behind) el.inert = false;
           document.body.classList.remove('rally-on');
@@ -95,7 +104,7 @@ export function initRallyGate(host: RallyGateHost): RallyGate {
       if (clear) armed = true;
       if (!onSheet || busy) return;
       // Fetch the game and build its world ahead of time, so the cut into it is instant. A failed fetch is tried again on the button.
-      if (!game) fetchGame().then((m) => m.warmRally(), () => (game = null));
+      if (!game) fetchGame().then((m) => m.warmRally(host.quality), () => (game = null));
       if (armed && carLeaving) void begin();
     },
   };

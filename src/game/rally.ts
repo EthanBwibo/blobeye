@@ -16,13 +16,15 @@ import { CAMERA_NAMES, chaseFov, chaseView, countdown, mountFov, mountView, newC
 import { angleToRoad, dueCalls, isStale, joinCalls, newWrongWay, stepWrongWay, wantsLights, type WrongWay } from './codriver';
 import { beatsGhost, finishGhost, ghostAt, ghostText, newRecorder, packReplay, parseGhost, record, unpackReplay, type Ghost, type Recorder } from './ghost';
 import { carSpeeds, easeSteer, engineRpm, gearFor, type DriveInput } from './handling';
+import { firstPad } from './gamepad';
 import { groundAt } from './hazards';
 import { kmh, needleAngle, revMeterSvg, DIAL } from './instruments';
 import { boardKey, openBoard, SEASON, STAGE_ID, type Board } from './leaderboard';
-import { SKIES, lampStrength, pickLight, type Light } from './light';
+import { LIGHT_NAMES, SKIES, lampStrength, lightFor, nextLight, readLightChoice, type Light, type LightChoice } from './light';
 import { minimapSvg } from './minimap';
-import { paceNotes, shownAt, type Note } from './notes';
-import { caption, cautionSvg, signSvg, tone } from './paceIcons';
+import { paceNotes, stripAt, type Note } from './notes';
+import { LIGHTS_ICON, TURN_ICON, callHtml, shoutHtml, svg } from './paceIcons';
+import { createPaceStrip, stripParts } from './paceStrip';
 import { scatter } from './scenery';
 import { MEDALS, formatGap, keepBest, medalFor, medalNote, paceLine, paceTargets, parseBestRun, sectorGap, sectorTimes, verdict, type BestRun, type MedalTimes } from './splits';
 import { drawCard, shareCard, type Card } from './shareCard';
@@ -31,17 +33,22 @@ import { canReset, creaturesAt, formatTime, locate, newTrial, resetToRoad, stepT
 import { STAGES, buildStageOf, moveRenamed, stageById, type StageDef } from './stages';
 import { STEERING_NAMES, buzz, buzzFor, createTouchPads, nextSteering, readSteering, tiltSteer, type Steering, type TouchPads } from './touch';
 import { createVoice } from './voice';
-import { UNIT, createWorld, type Puff, type World } from './world';
+import { QUALITY, QUALITY_NAMES, levelFor, newScaling, nextQuality, readQuality, stepScaling, type QualityChoice, type QualityLevel, type Scaling } from './quality';
+import { UNIT, createWorld, type Puff, type World, type WorldStats } from './world';
 import { HIT } from './hazards';
+import { roadSoundOf, type Ear } from './roadSound';
 import { bearingInModel, blendOrbit, farShown, introCar, introDone, orbitOf, revealReach, swung, viewOf, type Orbit } from './intro';
 import type { Handoff } from '../scene/handoff';
+import { carModel, loadCarModel } from './carModel';
+import { envAssets, loadEnvAssets, photoSky, skyFor, type EnvAssets } from './envAssets';
+import { PLAINS } from './herds';
 
 export interface RallyHost {
-  /** The engine the exhaust synth listens to. The game sets its revs from the road speed. */
+  /** The engine the sound listens to. The game sets its revs from the road speed, and where the tyres are. */
   engine: EngineState;
   /**
-   * The drawing's own car, handed over as it drives off the sheet, with where the drawing's camera stood. The
-   * stage drives this car, not one of its own, and opens on the drawing's shot (see `intro.ts`). Given back on leaving.
+   * The drawing's shot as its car drives off the sheet: where its camera stood and how fast the car was going.
+   * The stage's own car takes the drawing's place in that shot, and the stage opens on it (see `intro.ts`).
    */
   handoff?: Handoff | null;
   /** Turn the engine sound on or off, the same as the dock's button. */
@@ -50,6 +57,18 @@ export interface RallyHost {
   onExit(): void;
   /** Turn the engine down a little while the co-driver speaks. */
   duckEngine?(on: boolean): void;
+  /** For measuring (see `bench.ts`): the stage to start on, instead of the last one picked. */
+  stageId?: string;
+  /** For measuring: the time of day for every run, instead of one at random. */
+  light?: Light;
+  /** For measuring: draw at this level, whatever the setting says. */
+  quality?: QualityLevel;
+  /** For measuring: draw every frame at the level's full size, with no automatic resolution, so runs compare. */
+  fixedScale?: boolean;
+  /** For measuring: drives the car instead of the player. A run it drives is kept nowhere: not on a board, nor as the best run or the ghost. */
+  driver?(stage: Stage, trial: Trial): DriveInput;
+  /** Told after each frame is drawn: the milliseconds since the last one, what the frame cost, and the run as it stands. */
+  onFrame?(ms: number, stats: WorldStats, trial: Readonly<Trial>): void;
 }
 
 export interface Rally {
@@ -69,11 +88,15 @@ const KEYS = {
   ghostMode: 'blobeye.rally.ghost-on',
   /** Whether the headlights are on. */
   lights: 'blobeye.rally.lights',
-  /** Which camera: 'close', 'far', 'bonnet' or 'cockpit'. */
+  /** Which camera: 'close', 'far' or 'bonnet'. A 'cockpit' kept from before reads as 'bonnet'. */
   camera: 'blobeye.rally.camera',
   /** On a touch screen, how to steer: 'wheel', 'tilt' or 'pads'; and whether the handbrake lever is shown ('on' or 'off'). */
   steering: 'blobeye.rally.steering',
   handbrake: 'blobeye.rally.handbrake',
+  /** How finely the stage is drawn: 'auto', 'high', 'standard' or 'lite' (see `quality.ts`). */
+  quality: 'blobeye.rally.quality',
+  /** The time of day: 'random', 'dawn', 'midday', 'dusk' or 'night' (see `light.ts`). */
+  light: 'blobeye.rally.light',
   /** Whether the phone steered by tilting, from before there was a choice of three: read only if `steering` is not set. */
   tilt: 'blobeye.rally.tilt',
   voice: 'blobeye.rally.codriver',
@@ -90,7 +113,7 @@ const moveRenamedStages = (): void => {
   }
 };
 
-/** How long a sector time stays up in the middle of the screen, in seconds. */
+/** How long a sector time stays up in the clock, in seconds. */
 const SECTOR_FLASH = 2.6;
 /** The ghost stays on the line this long after it finishes, then goes. */
 const GHOST_LINGER = 2;
@@ -100,7 +123,7 @@ type GhostMode = 'off' | 'best' | 'record';
 const GHOST_MODES: readonly GhostMode[] = ['off', 'best', 'record'];
 const readGhostMode = (stored: string | null): GhostMode => (stored === 'off' || stored === 'record' ? stored : 'best');
 
-/** A phone or a tablet: a touch screen and no mouse. It gets the touch pads, and a lighter drawing. */
+/** A phone or a tablet: a touch screen and no mouse. It gets the touch pads. */
 const touchScreen = (): boolean => matchMedia('(hover: none) and (pointer: coarse)').matches;
 
 const read = (key: string): string | null => {
@@ -118,9 +141,15 @@ const write = (key: string, value: string): void => {
   }
 };
 
+/** The level the setting on this device comes to. */
+export const chosenLevel = (): QualityLevel =>
+  levelFor(readQuality(read(KEYS.quality)), { memory: (navigator as { deviceMemory?: number }).deviceMemory, cores: navigator.hardwareConcurrency });
+
 interface Built {
   def: StageDef;
-  lite: boolean;
+  level: QualityLevel;
+  /** The scenery it was built with: built again once it has come, if it had not. */
+  env: EnvAssets | null | undefined;
   stage: Stage;
   world: World;
   notes: Note[];
@@ -129,32 +158,52 @@ interface Built {
 // One stage and its drawing are built at a time and kept, so driving it again starts at once.
 let built: Built | null = null;
 let failed = false;
-function build(def: StageDef, lite: boolean): Built {
-  if (built && built.def.id === def.id && built.lite === lite) return built;
+/** The automatic resolution, kept with the drawing between visits. It starts again at full size on a new level. */
+let scaling: Scaling = newScaling();
+function build(def: StageDef, level: QualityLevel): Built {
+  const env = envAssets(level);
+  if (built && built.def.id === def.id && built.level === level && built.env === env) return built;
   // Only one drawing at a time: a phone cannot hold several.
   built?.world.dispose();
   built = null;
   const stage = buildStageOf(def);
-  built = { def, lite, stage, world: createWorld(stage, { bush: def.bush, lite }), notes: paceNotes(stage) };
+  built = { def, level, env, stage, world: createWorld(stage, { bush: def.bush, quality: level, car: carModel(), env, plains: PLAINS[def.id] }), notes: paceNotes(stage) };
   return built;
 }
 
+/** The longest the car's model is waited for before the stage is built with the drawing's car instead, in ms. */
+const CAR_PATIENCE = 8000;
+
+/**
+ * Wait for the car's model (`carModel.ts`) and the scenery for the level (`envAssets.ts`), so the stage is built
+ * with them, and for a time of day's sky if it is known: until they have come, could not be had, or
+ * `CAR_PATIENCE` has gone by. Never fails. Call it before `startRally`.
+ */
+export const readyToDrive = (quality: QualityLevel = chosenLevel(), light?: Light): Promise<void> =>
+  Promise.race([
+    Promise.all([loadCarModel(), loadEnvAssets(quality), light && photoSky(quality) ? skyFor(light) : null]),
+    new Promise((done) => setTimeout(done, CAR_PATIENCE)),
+  ]).then(() => undefined);
+
 /**
  * Build the stage ahead of time, when the page is idle, so the cut from the drawing into the game is
- * instant. Safe to call more than once. If it cannot be built, `startRally` will say so.
+ * instant: once the car's model has come. Safe to call more than once. If it cannot be built, `startRally` will say so.
  */
-export function warmRally(): void {
+export function warmRally(quality?: QualityLevel): void {
   moveRenamedStages();
   if (built || failed) return;
   const run = (): void => {
+    if (built || failed) return;
     try {
-      build(stageById(read(KEYS.stage)), touchScreen());
+      build(stageById(read(KEYS.stage)), quality ?? chosenLevel());
     } catch {
       failed = true;
     }
   };
-  if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 600 });
-  else setTimeout(run, 0);
+  void readyToDrive(quality ?? chosenLevel()).then(() => {
+    if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 600 });
+    else setTimeout(run, 0);
+  });
 }
 
 interface Dust extends Puff {
@@ -178,10 +227,14 @@ interface Tilt {
 export function startRally(host: RallyHost): Rally {
   moveRenamedStages();
   const touch = touchScreen();
-  let current = build(stageById(read(KEYS.stage)), touch);
+  let current = build(stageById(host.stageId ?? read(KEYS.stage)), host.quality ?? chosenLevel());
   let { stage, world, notes } = current;
+  if (host.fixedScale) scaling = newScaling();
+  world.setScale(scaling.scale);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let trial: Trial = newTrial(stage);
+  // In development only: what the frame's draw calls are, for `scripts/census.mjs`.
+  if (import.meta.env.DEV) Object.assign(window, { __census: () => world.census() });
 
   // --- The page: the drawing and a few readouts
   const root = document.createElement('div');
@@ -199,18 +252,18 @@ export function startRally(host: RallyHost): Rally {
   const sectors = stage.checkpoints.length + 1;
   root.innerHTML = `
     <div class="way"></div>
-    <div class="hud clock"><span data-stage-name></span><b data-time>0:00.00</b><em class="penalty" data-penalty hidden></em></div>
+    <div class="hud clock"><span data-stage-name></span><b data-time>0:00.00</b><em class="penalty" data-penalty hidden></em><span class="sector" data-sector hidden><i data-sector-name></i><u data-sector-time></u><em data-sector-gap></em></span></div>
     <div class="hud splits" data-splits>${Array.from({ length: sectors }, (_, i) => `<span data-split><i>Sector ${i + 1}</i><u>–</u><em></em></span>`).join('')}</div>
-    <div class="pace" data-pace hidden><div class="note now" data-pace-now></div><div class="note then" data-pace-then></div></div>
+    <div class="pace" data-pace aria-hidden="true"></div>
+    <div class="shout" data-shout aria-hidden="true"></div>
     <p class="sr" aria-live="polite" data-pace-said></p>
-    <div class="hud sector" data-sector hidden><span data-sector-name></span><b data-sector-time></b><em data-sector-gap></em></div>
-    <div class="wrongway" data-wrongway role="alert" hidden>Wrong way</div>
+    <div class="wrongway" data-wrongway role="alert" hidden>${svg(TURN_ICON)}<span>Wrong way</span>${svg(TURN_ICON)}</div>
     <button type="button" class="hud reset" data-reset hidden>Reset to road<small>R</small></button>
     <div class="hud minimap" data-map></div>
     <div class="hud gauges"><div class="dial">${revMeterSvg()}</div><div class="readout"><span>Gear</span><b data-gear>1</b><span>km/h</span><b data-speed>0</b></div></div>
     <button type="button" class="hud codriver" data-codriver aria-pressed="true">Co-driver · on</button>
     <div class="side" data-side>
-      <button type="button" class="tool camera" data-camera title="Camera: close chase, far chase, bonnet or cockpit. C to change.">Camera · Close chase</button>
+      <button type="button" class="tool camera" data-camera title="Camera: close chase, far chase or bonnet. C to change.">Camera · Close chase</button>
       <button type="button" class="tool corner touch-only" data-drawer-toggle aria-expanded="false" aria-controls="rally-drawer">Map · sectors</button>
       <div class="drawer" id="rally-drawer" data-drawer></div>
       <div class="tools" role="group" aria-label="Game controls">
@@ -218,18 +271,20 @@ export function startRally(host: RallyHost): Rally {
         <button type="button" class="tool" data-tool="lights" aria-pressed="false">Lights off</button>
         <button type="button" class="tool touch-only" data-tool="steering">Steering · Wheel</button>
         <button type="button" class="tool touch-only" data-tool="handbrake" aria-pressed="false">Handbrake off</button>
+        <button type="button" class="tool" data-tool="quality">Quality · Auto</button>
+        <button type="button" class="tool" data-tool="light">Time of day · Random</button>
         <button type="button" class="tool touch-only" data-tool="sound">Sound</button>
         <button type="button" class="tool touch-only" data-tool="again">Again</button>
         <button type="button" class="tool touch-only" data-tool="leave">Leave</button>
       </div>
     </div>
-    <div class="hud call" data-call aria-live="assertive"><b data-call-big></b><strong data-verdict hidden></strong><span class="targets" data-targets hidden></span><button type="button" class="tool share" data-share hidden disabled>Share</button><span data-call-small></span><span class="stages" data-stages role="group" aria-label="Stage">${stageButtons}</span><small data-credit hidden>Unofficial fan project. Subaru didn't ask for this.</small></div>
+    <div class="hud call" data-call aria-live="assertive"><b data-call-big></b><strong data-verdict hidden></strong><span class="targets" data-targets hidden></span><button type="button" class="tool share" data-share hidden disabled>Share</button><span data-call-small></span><span class="stages" data-stages role="group" aria-label="Stage">${stageButtons}</span><small data-credit hidden>Unofficial fan project. Subaru didn't ask for this.<br><a href="./credits.html" target="_blank" rel="noopener">Credits &amp; licences</a></small></div>
     <div class="hud keys"><span>Arrows or WASD · drive</span><span>Space · handbrake</span><span>R · restart</span><span>C · camera</span><span>L · lights</span><span>M · sound</span><span>V · co-driver</span><span>G · ghost</span><span>1–3 · stage</span><span>Esc · leave</span></div>
     <div class="turn" data-turn><b>Turn your phone sideways</b><span>The stage is drawn for landscape</span></div>`;
   root.prepend(world.canvas);
   const part = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
   const [timeEl, callEl, callBig, callSmall, credit, wayEl] = [part('[data-time]'), part('[data-call]'), part('[data-call-big]'), part('[data-call-small]'), part('[data-credit]'), part('.way')];
-  const [paceEl, paceNow, paceThen, paceSaid, verdictEl, targetsEl, stageName] = [part('[data-pace]'), part('[data-pace-now]'), part('[data-pace-then]'), part('[data-pace-said]'), part('[data-verdict]'), part('[data-targets]'), part('[data-stage-name]')];
+  const [paceEl, shoutEl, paceSaid, verdictEl, targetsEl, stageName] = [part('[data-pace]'), part('[data-shout]'), part('[data-pace-said]'), part('[data-verdict]'), part('[data-targets]'), part('[data-stage-name]')];
   const [side, stagesEl, mapEl] = [part('[data-side]'), part('[data-stages]'), part('[data-map]')];
   const [sectorEl, sectorName, sectorTime, sectorGapEl, wrongEl] = [part('[data-sector]'), part('[data-sector-name]'), part('[data-sector-time]'), part('[data-sector-gap]'), part('[data-wrongway]')];
   const [gearEl, speedEl, codriverEl] = [part('[data-gear]'), part('[data-speed]'), part<HTMLButtonElement>('[data-codriver]')];
@@ -347,6 +402,8 @@ export function startRally(host: RallyHost): Rally {
   /** Seconds since the car lined up. */
   let waited = 0;
   let steer = 0;
+  /** How hard the brake was pressed in the last step, for the brake lamps. */
+  let braking = 0;
   let rolled = 0;
   let dive = 0;
   let lean = 0;
@@ -377,10 +434,10 @@ export function startRally(host: RallyHost): Rally {
   /** The next call the co-driver has not yet said, and the wrong-way warning. */
   let nextCall = 0;
   let wrong: WrongWay = newWrongWay();
-  /** Seconds left on the sector time in the middle of the screen. */
+  /** Seconds left on the sector time in the clock. */
   let flash = 0;
-  /** Which calls are drawn at the top, so the icons are only drawn again when they change. */
-  let shownCalls = '';
+  /** The calls painted under the stage before the run (`warmCalls`). */
+  let warm: HTMLElement[] = [];
   let ducked = false;
   /** How hard the camera is shaking after a hit, 1 at the moment of it, dying away. */
   let shake = 0;
@@ -413,14 +470,16 @@ export function startRally(host: RallyHost): Rally {
     nextCall = 0;
     wrong = newWrongWay();
     flash = 0;
-    shownCalls = '';
     gearNow = 1;
     voice.hush();
-    // Each run gets its own time of day.
-    light = pickLight(Math.random());
+    askedForLights = false;
+    relight();
+  };
+  /** The time of day for the next run: the one set for measuring, the one chosen, or for Random one picked afresh. */
+  const relight = (): void => {
+    light = host.light ?? lightFor(lightChoice, Math.random());
     root.dataset.light = light;
     world.setLight(light);
-    askedForLights = false;
     repaint();
   };
 
@@ -440,6 +499,7 @@ export function startRally(host: RallyHost): Rally {
     askedForLights = true;
     voice.say('Lights!', { urgent: true });
     setText(paceSaid, 'Lights!');
+    shout(LIGHTS_ICON, 'Lights!');
   };
 
   // --- Stuck off the road: after a moment, a way back onto it
@@ -458,7 +518,7 @@ export function startRally(host: RallyHost): Rally {
   /** The times to beat on the end screen, each with what it means, and where they come from. */
   const showTargets = (): void => {
     const each = MEDALS.map((medal) => `<i data-medal="${medal}">${capital(medal)} ${formatTime(medalTimes.targets[medal])}<small>${medalNote(medal, medalTimes)}</small></i>`);
-    targetsEl.innerHTML = `${each.join('')}<i data-best></i><i class="pace">${paceLine(medalTimes, formatTime)}</i>`;
+    targetsEl.innerHTML = `${each.join('')}<i data-best></i><i class="pace-line">${paceLine(medalTimes, formatTime)}</i>`;
     medalEls = Array.from(targetsEl.querySelectorAll<HTMLElement>('[data-medal]'));
     bestEl = targetsEl.querySelector<HTMLElement>('[data-best]')!;
   };
@@ -472,26 +532,32 @@ export function startRally(host: RallyHost): Rally {
   };
   labelStage();
 
-  /** Change stage. Only between runs: before the clock starts, or after the finish. */
-  const pickStage = (def: StageDef): void => {
-    if (trial.phase === 'running') return;
-    write(KEYS.stage, def.id);
-    if (def.id === current.def.id) return;
+  /** Draw a stage built afresh, at its level, in place of the one on the screen. False if it could not be built. */
+  const rebuild = (def: StageDef, level: QualityLevel): boolean => {
     let next: Built;
     try {
-      next = build(def, touch);
+      next = build(def, level);
     } catch (err) {
       console.warn('The stage could not be built:', err);
-      return;
+      return false;
     }
     world.canvas.remove();
     current = next;
     ({ stage, world, notes } = current);
-    // The drawing's car goes with the player to the new stage.
-    if (host.handoff) world.adoptCar(host.handoff.car);
     root.prepend(world.canvas);
+    strip.reset(notes);
+    warmCalls();
+    world.setScale(scaling.scale);
     resize();
     drawMap();
+    return true;
+  };
+
+  /** Change stage. Only between runs: before the clock starts, or after the finish. Never while measuring: a tap on a phone would change what is timed. */
+  const pickStage = (def: StageDef): void => {
+    if (trial.phase === 'running' || host.stageId) return;
+    write(KEYS.stage, def.id);
+    if (def.id === current.def.id || !rebuild(def, current.level)) return;
     board.dispose();
     seasonTimes = [];
     medalTimes = { targets: current.def.targets, benchmark: null };
@@ -533,6 +599,10 @@ export function startRally(host: RallyHost): Rally {
     tool('steering').title = 'How to steer: a wheel, tilting the phone, or two arrow pads.';
     tool('handbrake').setAttribute('aria-pressed', String(handbrakeShown));
     tool('handbrake').textContent = handbrakeShown ? 'Handbrake on' : 'Handbrake off';
+    qualityEl.textContent = `Quality · ${QUALITY_NAMES[host.quality ?? qualityChoice]}`;
+    qualityEl.title = host.quality ? 'How finely the stage is drawn: fixed while it is measured.' : 'How finely the stage is drawn. Auto picks for this device. Changes between runs.';
+    lightEl.textContent = `Time of day · ${LIGHT_NAMES[host.light ?? lightChoice]}`;
+    lightEl.title = host.light ? 'The time of day: fixed while it is measured.' : 'The time of day: Random picks one for each run. Changes between runs.';
     cameraEl.textContent = `Camera · ${CAMERA_NAMES[cameraMode]}`;
   };
   /** The road's height under a place, following the road from the start: the replay keeps no heights of its own. */
@@ -610,6 +680,30 @@ export function startRally(host: RallyHost): Rally {
   /** How the phone steers, and whether the handbrake lever is out. Both are kept on the device. */
   let steering: Steering = readSteering(read(KEYS.steering), read(KEYS.tilt));
   let handbrakeShown = read(KEYS.handbrake) === 'on';
+  /** How finely the stage is drawn, kept on the device. A new level builds the stage again, so only between runs, as with the stages. */
+  const qualityEl = tool('quality');
+  let qualityChoice: QualityChoice = readQuality(read(KEYS.quality));
+  const cycleQuality = (): void => {
+    if (trial.phase === 'running' || host.quality) return;
+    qualityChoice = nextQuality(qualityChoice);
+    write(KEYS.quality, qualityChoice);
+    const level = chosenLevel();
+    if (level !== current.level) {
+      scaling = newScaling();
+      if (rebuild(current.def, level)) restart();
+    }
+    showTools();
+  };
+  /** The time of day, kept on the device. Only between runs, as with the quality: the stage is lit again at once. */
+  const lightEl = tool('light');
+  let lightChoice: LightChoice = readLightChoice(read(KEYS.light));
+  const cycleLight = (): void => {
+    if (trial.phase === 'running' || host.light) return;
+    lightChoice = nextLight(lightChoice);
+    write(KEYS.light, lightChoice);
+    relight();
+    showTools();
+  };
   /** Whether the phone's tilt is being listened to: on Safari, only once a tap has asked for it. */
   let listening = false;
   const listen = (on: boolean): void => {
@@ -678,6 +772,8 @@ export function startRally(host: RallyHost): Rally {
     else if (name === 'lights') toggleLights();
     else if (name === 'steering') cycleSteering();
     else if (name === 'handbrake') toggleHandbrake();
+    else if (name === 'quality') cycleQuality();
+    else if (name === 'light') cycleLight();
     else if (name === 'sound') host.toggleSound();
     else if (name === 'again') {
       restart();
@@ -723,11 +819,25 @@ export function startRally(host: RallyHost): Rally {
   window.addEventListener('blur', letGo);
 
   const down = (...codes: string[]) => codes.some((c) => held.has(c));
-  const throttleHeld = (): boolean => down('ArrowUp', 'KeyW') || (pads?.read().throttle ?? false);
+  /** A gamepad's controls, read once a frame (`gamepad.ts`); null without one. */
+  let pad: ReturnType<typeof firstPad> = null;
+  /** The scripted driver's last press of the throttle, so the engine sounds as it drives. */
+  let driverThrottle = 0;
+  const throttleHeld = (): boolean => driverThrottle > 0 || down('ArrowUp', 'KeyW') || (pads?.read().throttle ?? false) || (pad?.throttle ?? 0) > 0;
   const readInput = (dt: number): DriveInput => {
+    if (host.driver) {
+      const input = countdown(waited).held ? { throttle: 0, brake: 0, steer: 0 } : host.driver(stage, trial);
+      steer = input.steer;
+      driverThrottle = input.throttle;
+      return input;
+    }
     const keys = (down('ArrowRight', 'KeyD') ? 1 : 0) - (down('ArrowLeft', 'KeyA') ? 1 : 0);
     const touched = pads?.read();
-    if (steering === 'tilt' && touched && keys === 0 && tiltNow.heard) {
+    pad = firstPad();
+    if (keys === 0 && pad && pad.steer !== 0) {
+      // The stick turns the wheel as far as it is pushed, like the drawn wheel.
+      steer += (pad.steer - steer) * (1 - Math.exp(-dt * 16));
+    } else if (steering === 'tilt' && touched && keys === 0 && tiltNow.heard) {
       // The phone is a wheel: follow it closely, but not every tremor.
       steer += (tiltSteer(tiltNow.beta, tiltNow.gamma, screenAngle()) - steer) * (1 - Math.exp(-dt * 14));
     } else if (keys === 0 && touched?.pads) {
@@ -743,7 +853,14 @@ export function startRally(host: RallyHost): Rally {
     if (countdown(waited).held) return { throttle: 0, brake: 0, steer };
     const brake = down('ArrowDown', 'KeyS') || (touched?.brake ?? false);
     const handbrake = down('Space') || (touched?.handbrake ?? false);
-    return { throttle: throttleHeld() ? 1 : 0, brake: brake ? 1 : 0, handbrake: handbrake ? 1 : 0, steer };
+    // A trigger is as far as it is pressed; a key or a pad is all the way.
+    const keyThrottle = down('ArrowUp', 'KeyW') || (touched?.throttle ?? false);
+    return {
+      throttle: keyThrottle ? 1 : (pad?.throttle ?? 0),
+      brake: brake ? 1 : (pad?.brake ?? 0),
+      handbrake: handbrake ? 1 : (pad?.handbrake ?? 0),
+      steer,
+    };
   };
   /** The gear as the instruments last showed it, and when the phone last buzzed, so it does not buzz on and on. */
   let gearNow: number | 'R' = 1;
@@ -783,9 +900,9 @@ export function startRally(host: RallyHost): Rally {
     const { forward, sideways } = carSpeeds(trial.car);
     const pace = Math.hypot(forward, sideways);
     // More dust the faster the car goes, and much more when it is sliding. None in the air; in the ford it is spray.
-    // A phone's drawing keeps less dust, so it throws up less, and the trail is as long.
+    // A lighter drawing keeps less dust, so it throws up less, and the trail is as long.
     const wet = trial.wet ? 1 : 0;
-    const share = current.lite ? 0.45 : 1;
+    const share = QUALITY[current.level].dustRate;
     owed += (pace > 2 && !trial.airborne ? (pace * 1.1 + Math.abs(sideways) * 6) * (wet ? 2.5 : 1) * share : 0) * dt;
     const cos = Math.cos(trial.car.heading);
     const sin = Math.sin(trial.car.heading);
@@ -841,7 +958,8 @@ export function startRally(host: RallyHost): Rally {
    */
   const ghostNow = () => (ghostMode !== 'off' && racing && !intro && trial.phase !== 'finished' && trial.time <= racing.time + GHOST_LINGER ? ghostAt(racing, trial.time) : null);
 
-  const draw = (): void => {
+  /** Draws the stage, and says where the camera stood: the sound is heard from there. */
+  const draw = (): Ear => {
     const { forward } = carSpeeds(trial.car);
     const pitch = (calm ? 0 : dive) - tilt;
     const mode = cameraMode;
@@ -852,15 +970,12 @@ export function startRally(host: RallyHost): Rally {
     let target = inCar ? view.target : { ...view.target, height: view.target.height + trial.height * 0.8 };
     let fov = inCar ? mountFov(mode, forward, calm) : chaseFov(forward, calm);
     let shift: readonly [number, number] | undefined;
-    let camera: CameraMode = cameraMode;
     if (intro) {
       // On the way in the camera swings from where the drawing had it, round the car, to where it will be for the run.
       const share = swung(intro.time);
       ({ eye, target } = viewOf(trial.car, blendOrbit(intro.from, orbitOf(trial.car, { eye, target }), share)));
       fov = intro.fov + (fov - intro.fov) * share;
       shift = [intro.shift[0] * (1 - share), intro.shift[1] * (1 - share)];
-      // Outside the car until the very end, so a cockpit camera does not hide the body mid-swing.
-      if (share < 0.9) camera = 'close';
     }
     if (shake > 0.01 && !calm) {
       // A jolt: the camera knocked about, more at first.
@@ -879,14 +994,16 @@ export function startRally(host: RallyHost): Rally {
       // The animals keep the stage's own clock, which a penalty does not move on.
       animals: creaturesAt(stage, worldTime(trial), trial.woke, trial.knocked),
       lamps: lampStrength(light, lightsOn),
+      braking,
       eye,
       target,
       fov,
-      camera,
+      camera: cameraMode,
       shift,
       dust,
       ghost: ghostNow(),
     });
+    return { eye, target };
   };
 
   /** An animal knocked aside: a cloud, a jolt, a buzz (in `feel`), the co-driver, and the penalty in the middle of the screen. */
@@ -916,8 +1033,8 @@ export function startRally(host: RallyHost): Rally {
   };
 
   /**
-   * The sector rows under the clock: each sector's time as it is done, green if quicker than the same
-   * sector of the best run and red if slower. The one just done also flashes up in the middle.
+   * The sector rows, shown at the finish and in the drawer: each sector's time as it is done, green if
+   * quicker than the same sector of the best run and red if slower. The one just done also shows in the clock for a moment.
    */
   const showSplits = (): void => {
     const done = sectorTimes(trial.splits, trial.phase === 'finished' ? trial.time : null);
@@ -937,7 +1054,7 @@ export function startRally(host: RallyHost): Rally {
       row.classList.toggle('flash', fresh && i === done.length - 1);
     });
     const last = done.length - 1;
-    // On the finish the end screen takes the middle; the row still flashes.
+    // On the finish the rows are on the screen; the one just done still flashes.
     if (!fresh || last < 0 || trial.phase === 'finished') return;
     const gap = sectorGap(rival, last, done[last]!);
     setText(sectorName, `Sector ${last + 1}`);
@@ -952,24 +1069,35 @@ export function startRally(host: RallyHost): Rally {
     flash = SECTOR_FLASH;
   };
 
-  /** The calls at the top: the next one large, the one after it smaller beside it. */
-  const noteHtml = (note: Note): string => {
-    const words = caption(note.sign);
-    return `<div class="icons">${signSvg(note.sign)}${cautionSvg(note.sign.caution, tone(note.sign))}</div>${words ? `<span>${words}</span>` : ''}`;
+  /** The calls at the top (src/game/paceStrip.ts). */
+  const strip = createPaceStrip(paceEl, notes);
+  /**
+   * Chrome builds each way it paints the first time a page needs it, in its graphics process, and the stage
+   * waits for it: in a fresh Chrome, the first call to come up held the stage up for 100 to 450 ms. So before
+   * the run a full strip is painted where it goes, under the stage, where it is not seen: the three calls
+   * with the most to them, and links between. A strip whose left edge falls between pixels is painted
+   * differently, so it is painted both ways. Taken away once the run starts.
+   */
+  const warmCalls = (): void => {
+    for (const panel of warm) panel.remove();
+    const fullest = notes.map((note, index) => ({ index, size: callHtml(note).length })).sort((a, b) => b.size - a.size).slice(0, 3);
+    const html = stripParts(notes, fullest.map(({ index }, i) => ({ index, link: i === 0 ? 'into' : i === 1 ? 120 : null }))).map((p) => p.html).join('');
+    warm = [0, 0.5].map((shift) => {
+      const panel = document.createElement('div');
+      panel.className = 'pace warm';
+      panel.setAttribute('aria-hidden', 'true');
+      panel.style.marginLeft = `${shift}px`;
+      panel.innerHTML = html;
+      panel.firstElementChild?.classList.add('lead');
+      return panel;
+    });
+    root.append(...warm);
   };
-  const showCalls = (): void => {
-    const shown = trial.phase === 'running' && !wrong.shown ? shownAt(notes, trial.progress) : null;
-    const key = shown ? `${shown.now}:${shown.then}` : '';
-    if (key === shownCalls) return;
-    shownCalls = key;
-    paceEl.hidden = shown === null;
-    if (!shown) return;
-    const now = notes[shown.now]!;
-    paceNow.innerHTML = noteHtml(now);
-    paceNow.setAttribute('aria-label', now.say);
-    const then = shown.then === null ? null : notes[shown.then]!;
-    paceThen.innerHTML = then ? noteHtml(then) : '';
-    paceThen.hidden = then === null;
+  warmCalls();
+  const showCalls = (): void => strip.show(trial.phase === 'running' && !wrong.shown ? stripAt(notes, trial.progress) : []);
+  /** A call off the notes, low in the middle for a moment: its animation fades it away (rally.css). */
+  const shout = (icon: string, word: string): void => {
+    shoutEl.innerHTML = shoutHtml(icon, word);
   };
 
   /** Rev meter, gear and speed in the corner, and the car on the minimap. */
@@ -1043,7 +1171,11 @@ export function startRally(host: RallyHost): Rally {
     setText(callSmall, small);
     callSmall.hidden = small === '';
     // The stages can be changed between runs: before the clock starts, and after the finish.
-    stagesEl.hidden = trial.phase === 'running';
+    stagesEl.hidden = trial.phase === 'running' || host.stageId !== undefined;
+    const qualityFixed = trial.phase === 'running' || host.quality !== undefined;
+    if (qualityEl.disabled !== qualityFixed) qualityEl.disabled = qualityFixed;
+    const lightFixed = trial.phase === 'running' || host.light !== undefined;
+    if (lightEl.disabled !== lightFixed) lightEl.disabled = lightFixed;
     resetEl.hidden = !canReset(trial);
 
     // The end screen: the medal, a line for the result, the times to beat, and the fan project note.
@@ -1066,12 +1198,14 @@ export function startRally(host: RallyHost): Rally {
   let revs = host.engine.rpm;
   const frame = (now: number): void => {
     if (!running) return;
-    const dt = Math.min(0.05, (now - previous) / 1000);
+    const ms = now - previous;
+    const dt = Math.min(0.05, ms / 1000);
     previous = now;
     // Held upright, the phone shows only the request to turn it, and the run waits.
     if (waitingForTurn()) {
       letGo();
       host.engine.throttle = false;
+      host.engine.road = null;
       requestAnimationFrame(frame);
       return;
     }
@@ -1093,7 +1227,13 @@ export function startRally(host: RallyHost): Rally {
       const was = trial.phase;
       const before = { forward: carSpeeds(trial.car).forward, heading: trial.car.heading };
       waited += STEP;
-      stepTrial(stage, trial, readInput(STEP), STEP);
+      const input = readInput(STEP);
+      braking = input.brake;
+      stepTrial(stage, trial, input, STEP);
+      if (warm.length && trial.phase === 'running') {
+        for (const panel of warm) panel.remove();
+        warm = [];
+      }
       settleBody(before, STEP);
       chase = stepChase(chase, trial.car, STEP, rigFor(cameraMode));
       if (trial.event === 'splash') burst(60, 9, 1);
@@ -1105,7 +1245,7 @@ export function startRally(host: RallyHost): Rally {
       raiseDust(STEP);
       feel(now / 1000);
       if (was === 'running') record(recorder, trial.time, { ...trial.car, height: trial.height });
-      if (was === 'running' && trial.phase === 'finished') {
+      if (was === 'running' && trial.phase === 'finished' && !host.driver) {
         // The medal times are set now, from the season's pace as it stood before this run went on the board.
         medalTimes = paceTargets(seasonTimes, current.def.targets);
         showTargets();
@@ -1131,12 +1271,20 @@ export function startRally(host: RallyHost): Rally {
     // The engine goes quieter while the co-driver talks.
     const talking = voice.speaking;
     if (talking !== ducked) host.duckEngine?.((ducked = talking));
-    // The exhaust synth follows these.
+    // The engine's sound follows these.
     revs += (engineRpm(carSpeeds(trial.car).forward) - revs) * (1 - Math.exp(-dt * 12));
     host.engine.rpm = revs;
     host.engine.throttle = trial.phase === 'running' && throttleHeld();
-    draw();
+    // Fewer pixels while frames come late, and back up once they stop. Not while measuring.
+    if (!host.fixedScale) {
+      const next = stepScaling(scaling, ms);
+      if (next.scale !== scaling.scale) world.setScale(next.scale);
+      scaling = next;
+    }
+    // The tyres are heard from where the camera now stands.
+    host.engine.road = roadSoundOf(stage, trial, draw());
     showReadouts();
+    host.onFrame?.(ms, world.stats(), trial);
     requestAnimationFrame(frame);
   };
 
@@ -1150,6 +1298,7 @@ export function startRally(host: RallyHost): Rally {
     window.removeEventListener('deviceorientation', onTilt);
     scheme.removeEventListener('change', repaint);
     host.engine.throttle = false;
+    host.engine.road = null;
     voice.dispose();
     if (ducked) host.duckEngine?.(false);
     if (document.fullscreenElement) {
@@ -1157,8 +1306,7 @@ export function startRally(host: RallyHost): Rally {
       document.exitFullscreen().catch(() => undefined);
     }
     root.remove();
-    // The car goes back to the drawing it came from.
-    world.releaseCar();
+    // The drawing's car comes back to its sheet.
     host.handoff?.giveBack();
     host.onExit();
   }
@@ -1169,8 +1317,6 @@ export function startRally(host: RallyHost): Rally {
   restart();
   const handoff = host.handoff;
   if (handoff) {
-    // The drawing's own car, from here on.
-    world.adoptCar(handoff.car);
     rolled = handoff.rolled * UNIT;
     if (!calm) {
       // One shot from the drawing: the stage opens on the drawing's camera, with the sheet showing through.
