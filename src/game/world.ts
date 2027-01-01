@@ -334,6 +334,8 @@ interface GroundLook {
   /** How much stronger than the photograph's its light and shade are drawn (1 as it is), and how much its colour wanders over tens of metres. */
   contrast: number;
   vary: number;
+  /** How much of its colour is kept (1 all of it): the murram toned down from the photograph's orange toward brown. */
+  saturation?: number;
 }
 
 const GROUND_GLSL = (look: GroundLook) => `
@@ -378,6 +380,7 @@ const GROUND_COLOUR = (look: GroundLook) => `
     // of metres, as the ground is never one colour.
     albedo = max(mix(vec3(1.0), albedo, ${look.contrast.toFixed(2)}), 0.0);
     diffuseColor.rgb *= albedo * (${(1 - look.vary).toFixed(2)} + ${(2 * look.vary).toFixed(2)} * revealNoise(mat2(0.6, 0.8, -0.8, 0.6) * p * 0.012 + 3.0));
+    ${look.saturation !== undefined ? `diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, ${look.saturation.toFixed(2)});` : ''}
   }
 `;
 /** Near the camera only: farther off the bumps and the shine are too small to see, and cost as much. */
@@ -458,7 +461,7 @@ function litByLamps<M extends THREE.Material>(material: M, { gain = 3.2, surface
     }
     extra?.edit(shader);
   };
-  const mapsKey = maps ? `-maps-${maps.tile}-${maps.normals}-${maps.ragged ?? 0}-${maps.contrast}-${maps.vary}-${maps.patch ? `${maps.patch.tile}-${maps.patch.share}` : ''}` : '';
+  const mapsKey = maps ? `-maps-${maps.tile}-${maps.normals}-${maps.ragged ?? 0}-${maps.contrast}-${maps.vary}-${maps.saturation ?? 1}-${maps.patch ? `${maps.patch.tile}-${maps.patch.share}` : ''}` : '';
   const key = `lamps-${gain}${surface ? `-${Object.values(surface).join('-')}` : ''}${mapsKey}${mirrored ? '-mirror' : ''}${extra ? `-${extra.key}` : ''}`;
   material.customProgramCacheKey = () => key;
   return material;
@@ -719,6 +722,10 @@ function dustMaterial(): THREE.ShaderMaterial {
         vFade = fade * smoothstep(1.5, 6.0, away);
         gl_PointSize = min(width * pixels / away, pixels * 0.55);
         gl_Position = projectionMatrix * seen;
+        // Tested as if at its nearest, half its width nearer: a puff is drawn all at one depth, and the ground,
+        // which writes its depth, would cut off its lower half in a straight line.
+        vec4 nearest = projectionMatrix * vec4(seen.xy, min(seen.z + width * 0.5, -0.6), 1.0);
+        gl_Position.z = nearest.z / nearest.w * gl_Position.w;
       }`,
     fragmentShader: `
       uniform vec3 color;
@@ -873,12 +880,13 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     farHills: dithered(far({ fog: false, depthWrite: false, side: THREE.DoubleSide })),
     nearHills: dithered(far({ fog: false, depthWrite: false, side: THREE.DoubleSide })),
     savannah: ground(SURFACES.grass, {}, false, realGround('grass', 3.2, { patch: patchOf('dirt', 3.4, 0.32), contrast: 1.7, vary: 0.24 })),
-    verge: ground(SURFACES.gravel, {}, false, realGround('laterite', 2.6, { ragged: stage.halfWidth + 0.9 })),
-    road: ground(SURFACES.gravel, {}, false, realGround('road', 3.4, { ragged: stage.halfWidth })),
-    ruts: ground(SURFACES.gravel, { transparent: true, opacity: env ? 0.32 : 0.2 }, false, realGround('laterite', 2.2)),
+    verge: ground(SURFACES.gravel, {}, false, realGround('laterite', 2.6, { ragged: stage.halfWidth + 0.9, saturation: 0.85 })),
+    road: ground(SURFACES.gravel, {}, false, realGround('road', 3.4, { ragged: stage.halfWidth, saturation: 0.72 })),
+    washout: ground(SURFACES.gravel, {}, false, realGround('laterite', 2.6)),
+    ruts: ground(SURFACES.gravel, { transparent: true, opacity: env ? 0.32 : 0.2 }, false, realGround('laterite', 2.2, { saturation: 0.72 })),
     paperLine: ground(SURFACES.paint),
     inkLine: ground(SURFACES.paint),
-    berm: flat(),
+    berm: env ? litByLamps(new THREE.MeshStandardMaterial({ roughness: 1 }), { maps: realGround('laterite', 2.2, { normals: false, saturation: 0.85 }) }) : flat(),
     trunk: flat(),
     canopy: flat(),
     rock: flat({ roughness: 0.8 }),
@@ -901,7 +909,7 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     ostrichPale: flat(),
     flamingo: flat(),
     flamingoDark: flat(),
-    grass: ground(SURFACES.grass, {}, false, realGround('grass', 3.2, { patch: patchOf('dirt', 3.4, 0.35), contrast: 1.7, vary: 0.2 })),
+    grass: ground(SURFACES.grass, {}, false, realGround('grass', 2.6, { patch: patchOf('dirt', 3.0, 0.42), contrast: 2.3, vary: 0.26 })),
     sand: ground(SURFACES.sand),
     sandRipple: ground(SURFACES.sand, { transparent: true, opacity: 0.35 }),
     mud: ground(SURFACES.mud),
@@ -918,12 +926,22 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   /** Everything the sun and the sky light (and the bush from real models, once it is grown below). */
   const litMaterials = Object.values(mat).filter((m): m is THREE.MeshStandardMaterial => m instanceof THREE.MeshStandardMaterial);
   let layer = -30;
+  let roadLaid = false;
   /** Add something that is behind or under everything else. Each is drawn over the one before. */
   const backdrop = (geometry: THREE.BufferGeometry, material: THREE.Material, parent: THREE.Object3D = scene): THREE.Mesh => {
     if (!geometry.hasAttribute('normal')) geometry.computeVertexNormals();
     const mesh = new THREE.Mesh(geometry, material);
     mesh.renderOrder = layer++;
     mesh.frustumCulled = false;
+    // Laid on the ground after the road: each a step nearer than what was laid before it, so the depth written
+    // under it does not hide it, and, where it is solid, writing its own, so the plain is not drawn over it.
+    if (parent !== surround && roadLaid && !onTop.has(material)) {
+      onTop.add(material);
+      material.polygonOffset = true;
+      material.polygonOffsetFactor = -1;
+      material.polygonOffsetUnits = -2 * onTop.size;
+      material.depthWrite = !material.transparent;
+    }
     parent.add(mesh);
     return mesh;
   };
@@ -933,8 +951,8 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   scene.add(surround);
   backdrop(new THREE.SphereGeometry(1500, 32, 16), mat.sky, surround);
   backdrop(hillRing(1300, 130, 11), mat.farHills, surround);
-  backdrop(hillRing(1000, 62, 29), mat.nearHills, surround);
-  backdrop(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), mat.savannah, surround);
+  const hills = backdrop(hillRing(1000, 62, 29), mat.nearHills, surround);
+  const plain = backdrop(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), mat.savannah, surround);
 
   // --- The road: red murram with a darker verge, and broken ruts so its speed shows
   const half = stage.halfWidth;
@@ -948,12 +966,35 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
   const lay = (begin: number, end: number, profile: readonly (readonly [number, number])[], step = 4) => strip(stage, begin, end, profile, step, rise);
   // Each crest's own earth, so the raised road does not hang in the air
   for (const crest of crests) {
-    if (crest.height > 0) backdrop(lay(crest.at - crest.reach, crest.at + crest.reach, [[-half - 10, 0], [-half - 0.9, 0], [half + 0.9, 0], [half + 10, 0]], 2), mat.savannah);
+    if (crest.height > 0) backdrop(lay(crest.at - crest.reach, crest.at + crest.reach, [[-half - 10, 0], [-half - 0.9, 0], [half + 0.9, 0], [half + 10, 0]], 2).translate(0, -0.04, 0), mat.savannah);
   }
   // The grass verge: where the grip starts to go (see `VERGE` in hazards.ts).
-  backdrop(joined([lay(from, to, across(-half - VERGE.grass - 1, -half - 0.6)), lay(from, to, across(half + 0.6, half + VERGE.grass + 1))]), mat.grass);
-  backdrop(lay(from, to, across(-half - 0.9, half + 0.9)), mat.verge);
-  backdrop(lay(from, to, across(-half, half)), mat.road);
+  const grassBand = backdrop(joined([lay(from, to, across(-half - VERGE.grass - 1, -half - 0.6)), lay(from, to, across(half + 0.6, half + VERGE.grass + 1))]), mat.grass);
+  const vergeBand = backdrop(lay(from, to, across(-half - 0.9, half + 0.9)), mat.verge);
+  const roadBand = backdrop(lay(from, to, across(-half, half)), mat.road);
+  // The ground is drawn top first, so what is under the road is not drawn at all: the road, then the grass and
+  // the verge beside it, each a step farther back, then the plain behind them all, last of the opaque things.
+  // What lies on the road (lines, ruts, patches) is drawn after it, a step nearer, and writes no depth.
+  // Just after the sky and the hills, which write no depth.
+  roadBand.renderOrder = hills.renderOrder + 0.1;
+  grassBand.renderOrder = hills.renderOrder + 0.2;
+  vergeBand.renderOrder = hills.renderOrder + 0.3;
+  plain.renderOrder = 50;
+  // And a little below the strips, as the step back alone does not keep it under them on every GPU.
+  plain.position.y = -0.08;
+  const onTop = new Set<THREE.Material>();
+  const stepBack = (material: THREE.Material, steps: number, writes: boolean) => {
+    material.polygonOffset = steps !== 0;
+    material.polygonOffsetFactor = Math.sign(steps);
+    material.polygonOffsetUnits = steps * 2;
+    material.depthWrite = writes;
+  };
+  stepBack(mat.road, 0, true);
+  stepBack(mat.grass, 2, true);
+  stepBack(mat.verge, 1, true);
+  stepBack(mat.savannah, 4, true);
+  for (const m of [mat.road, mat.grass, mat.verge, mat.savannah]) onTop.add(m);
+  roadLaid = true;
   // Start line, and a chequered finish
   const square = half / 4;
   backdrop(
@@ -993,7 +1034,7 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
       backdrop(joined(puddles), mat.puddle);
     } else if (kind === 'washout') {
       // Gullies cut across the road by water, none quite all the way.
-      backdrop(lay(a, b, across(-half, half), 1), mat.verge);
+      backdrop(lay(a, b, across(-half, half), 1), mat.washout);
       const cuts: THREE.BufferGeometry[] = [];
       for (let d = a + 0.5; d < b - 0.5; d += 1.8 + random()) cuts.push(lay(d, d + 0.6 + random() * 0.5, across(-half * (0.7 + random() * 0.3), half * (0.6 + random() * 0.4)), 0.3));
       backdrop(joined(cuts), mat.gully);
@@ -1412,7 +1453,7 @@ export function createWorld(stage: Stage, options: WorldOptions = {}): World {
     mat.farHills.color = token('--hills').lerp(haze, 0.72);
     mat.nearHills.color = token('--hills').lerp(haze, 0.45);
     mat.savannah.color = token('--savannah');
-    mat.verge.color = mat.ruts.color = mat.berm.color = token('--murram-edge');
+    mat.verge.color = mat.ruts.color = mat.berm.color = mat.washout.color = token('--murram-edge');
     mat.road.color = token('--murram');
     mat.paperLine.color = mat.paper.color = token('--paper');
     mat.inkLine.color = mat.ink.color = token('--ink');

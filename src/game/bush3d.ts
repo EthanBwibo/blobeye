@@ -32,7 +32,7 @@ export interface Bush3D {
 
 /** How far from the camera each kind is drawn, and over how many metres it dissolves at that edge. */
 /** On a lighter level, each reach is this share of it: the far trees' cards come in closer, and less grass is drawn. */
-const REACH_FULL = { tree: 100, rock: 170, shrub: 100, grass: 65, branch: 80 } as const;
+const REACH_FULL = { tree: 100, rock: 170, stone: 80, shrub: 100, grass: 65, branch: 80 } as const;
 const BAND = 18;
 /** The grid's cells, in metres. */
 const CELL = 30;
@@ -46,9 +46,9 @@ const DITHER_GLSL = `
 `;
 
 /** Dissolve a material past (`near`) or before (`far`) `reach` metres from the camera, on the ground, over `BAND`. */
-function fading(reach: number, keep: 'near' | 'far', then?: ShaderEdit): { key: string; edit: ShaderEdit } {
+function fading(reach: number, keep: 'near' | 'far', then?: ShaderEdit, key = ''): { key: string; edit: ShaderEdit } {
   return {
-    key: `fade-${keep}-${reach}`,
+    key: `fade-${keep}-${reach}${key}`,
     edit: (shader) => {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying float vAway;')
@@ -61,6 +61,16 @@ function fading(reach: number, keep: 'near' | 'far', then?: ShaderEdit): { key: 
     },
   };
 }
+
+/**
+ * Light on thin cut-out leaves and blades, whose own faces turn every way: lit as the ground under them is, half
+ * from above, and with no shine, or the edges seen side-on catch the sky and the sun as a pale rim.
+ */
+const leafLight: ShaderEdit = (shader) => {
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.6));')
+    .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular = vec3(0.0);\nreflectedLight.indirectSpecular = vec3(0.0);');
+};
 
 /** A material for a look of a model: its own maps, matt, tinted later by the stage's colours (`applyTheme`). */
 function lookOf(source: THREE.MeshStandardMaterial, cut: boolean, smooth = false): THREE.MeshStandardMaterial {
@@ -197,7 +207,7 @@ export function createBush3D(assets: EnvAssets, bush: Scenery, roadRocks: readon
   /** A kind's looks, lit, dissolving at its reach: one material for each look of the part, sharing `familyMean` so their colours stay apart. */
   const kind = (part: Part, token: string, reach: number, cut = false, familyMean?: THREE.Color, gain = 1) =>
     part.pieces.map((piece) => {
-      const material = lit(lookOf(piece.material, cut, smooth), fading(reach, 'near'));
+      const material = lit(lookOf(piece.material, cut, smooth), cut ? fading(reach, 'near', leafLight, '-leaf') : fading(reach, 'near'));
       looks.push({ material, token, mean: familyMean ?? piece.mean, gain });
       return { geometry: piece.geometry, material };
     });
@@ -309,12 +319,13 @@ export function createBush3D(assets: EnvAssets, bush: Scenery, roadRocks: readon
   const rockParts = assets.models.rocks;
   const allRocks = [...bush.rocks, ...roadRocks];
   const rockKinds = [
-    { part: rockParts.rock_07!, pick: (r: Plant, i: number) => r.r < 0.85 && i % 2 === 0 },
-    { part: rockParts.rock_09!, pick: (r: Plant, i: number) => r.r < 0.85 && i % 2 === 1 },
-    { part: rockParts.boulder_03!, pick: (r: Plant, i: number) => r.r >= 0.85 && i % 2 === 0 },
-    { part: rockParts.boulder_04!, pick: (r: Plant, i: number) => r.r >= 0.85 && i % 2 === 1 },
+    // The small ones drawn nearer only: far off they are a few pixels, and there are hundreds of them.
+    { part: rockParts.rock_07!, pick: (r: Plant, i: number) => r.r < 0.85 && i % 2 === 0, reach: REACH.stone },
+    { part: rockParts.rock_09!, pick: (r: Plant, i: number) => r.r < 0.85 && i % 2 === 1, reach: REACH.stone },
+    { part: rockParts.boulder_03!, pick: (r: Plant, i: number) => r.r >= 0.85 && i % 2 === 0, reach: REACH.rock },
+    { part: rockParts.boulder_04!, pick: (r: Plant, i: number) => r.r >= 0.85 && i % 2 === 1, reach: REACH.rock },
   ];
-  for (const { part, pick } of rockKinds) {
+  for (const { part, pick, reach } of rockKinds) {
     const these = allRocks.filter(pick);
     if (!these.length) continue;
     sets.push(
@@ -323,7 +334,7 @@ export function createBush3D(assets: EnvAssets, bush: Scenery, roadRocks: readon
         const s = rock.r * (0.95 + rock.vary * 0.3);
         placing(rock.x, rock.y, rock.turn, s, s * (0.8 + rock.vary * 0.4), s * (0.9 + rock.vary * 0.2), matrix);
         return 0.85 + rock.vary * 0.25;
-      }, REACH.rock, kind(part, '--rock', REACH.rock), group),
+      }, reach, kind(part, '--rock', reach), group),
     );
   }
 
@@ -345,7 +356,7 @@ export function createBush3D(assets: EnvAssets, bush: Scenery, roadRocks: readon
         const h = 0.8 + shrub.r * 0.7 + shrub.vary * 0.3;
         placing(shrub.x, shrub.y, shrub.turn, h * 1.2, h, h * 1.2, matrix);
         return 0.85 + shrub.vary * 0.3;
-      }, REACH.shrub, kind(part, '--scrub', REACH.shrub, true, shrubMean), group),
+      }, REACH.shrub, kind(part, '--scrub', REACH.shrub, true, shrubMean, 0.85), group),
     );
   });
   const grassPart = assets.models.grass.grass!;
@@ -365,7 +376,7 @@ export function createBush3D(assets: EnvAssets, bush: Scenery, roadRocks: readon
         const w = 1.1 + tuft.r * 1.6;
         placing(tuft.x, tuft.y, tuft.turn, w, 0.55 + tuft.vary * 0.75, w, matrix);
         return 0.8 + tuft.vary * 0.35;
-      }, REACH.grass, kind(grassPart, '--savannah', REACH.grass, true, undefined, 0.6), group),
+      }, REACH.grass, kind(grassPart, '--savannah', REACH.grass, true, undefined, 0.5), group),
     );
   }
   const branchPart = assets.models.branches.branches!;

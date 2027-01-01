@@ -297,6 +297,36 @@ function strip(doc) {
 }
 
 /** Give every texture the mask's alpha, and the materials that use them a cut-out edge. */
+/**
+ * The colour of the cut-out's edge spread out into the see-through pixels round it, and its mean into the rest:
+ * the photo's dark background, blended in at the edge and in the smaller mips, would ring each leaf and blade.
+ */
+function bleed(rgba, size) {
+  const n = size * size;
+  const known = new Uint8Array(n);
+  const sum = [0, 0, 0];
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    if (rgba[i * 4 + 3] < 160) continue;
+    known[i] = 1;
+    for (let c = 0; c < 3; c++) sum[c] += rgba[i * 4 + c];
+    count++;
+  }
+  for (let pass = 0; pass < 24; pass++) {
+    const next = known.slice();
+    for (let i = 0; i < n; i++) {
+      if (known[i]) continue;
+      const x = i % size;
+      const around = [x > 0 ? i - 1 : -1, x < size - 1 ? i + 1 : -1, i - size, i + size].filter((j) => j >= 0 && j < n && known[j]);
+      if (!around.length) continue;
+      for (let c = 0; c < 3; c++) rgba[i * 4 + c] = Math.round(around.reduce((t, j) => t + rgba[j * 4 + c], 0) / around.length);
+      next[i] = 1;
+    }
+    known.set(next);
+  }
+  for (let i = 0; i < n; i++) if (!known[i]) for (let c = 0; c < 3; c++) rgba[i * 4 + c] = Math.round(sum[c] / Math.max(1, count));
+}
+
 async function withAlpha(doc, maskFile, grey = false) {
   // The masks are 16-bit grey: read as one byte a pixel.
   const mask = await sharp(join(source, maskFile)).toColourspace('b-w').resize(1024, 1024).extractChannel(0).raw({ depth: 'uchar' }).toBuffer();
@@ -312,6 +342,7 @@ async function withAlpha(doc, maskFile, grey = false) {
       for (let c = 0; c < 3; c++) rgba[i * 4 + c] = rgb[i * info.channels + (info.channels === 1 ? 0 : c)];
       rgba[i * 4 + 3] = mask[i];
     }
+    bleed(rgba, 1024);
     const png = await sharp(rgba, { raw: { width: 1024, height: 1024, channels: 4 } }).png().toBuffer();
     const cut = doc.createTexture(`${texture.getName()}-cut`).setImage(new Uint8Array(png)).setMimeType('image/png');
     material.setBaseColorTexture(cut).setAlphaMode('MASK').setAlphaCutoff(0.5);
