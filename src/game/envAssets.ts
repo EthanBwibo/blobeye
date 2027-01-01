@@ -26,6 +26,11 @@ export type ModelName = (typeof MODEL_NAMES)[number];
 export type AnimalKind = 'zebra' | Species;
 export const PROP_NAMES = ['truss', 'barrier', 'cone'] as const;
 export type PropName = (typeof PROP_NAMES)[number];
+/** Left out on the lite level, to keep the phone's frame where it was: the extra kinds of tree, and the crowd barriers. */
+const NOT_LITE: readonly string[] = ['thorn', 'acaciaTall', 'barrier'];
+type ExtraTree = 'thorn' | 'acaciaTall';
+/** Every model's parts, the extra trees not on the lite level. */
+export type Models = Record<Exclude<ModelName, ExtraTree>, Record<string, Part>> & Partial<Record<ExtraTree, Record<string, Part>>>;
 
 /** An animal's or a prop's file, and the movements it has, by name. */
 interface Shipped {
@@ -85,7 +90,7 @@ export interface Part {
 export interface EnvAssets {
   level: QualityLevel;
   surfaces: Record<SurfaceName, SurfaceMaps>;
-  models: Record<ModelName, Record<string, Part>>;
+  models: Models;
   /** Each animal that has a model; the stage draws its own for the rest. */
   animals: Partial<Record<Fauna, Animal>>;
   /** The race furniture, in metres as made, facing +x as `env-assets.mjs` turned it. The stage draws its own gates without it. */
@@ -194,8 +199,10 @@ async function load(level: QualityLevel): Promise<EnvAssets> {
   ) as Record<SurfaceName, SurfaceMaps>;
   const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const models = Object.fromEntries(
-    await Promise.all(MODEL_NAMES.map(async (name) => [name, partsFrom((await gltf.loadAsync(`${BASE}${name}.glb`)).scene, manifest.models[name])] as const)),
-  ) as Record<ModelName, Record<string, Part>>;
+    await Promise.all(
+      MODEL_NAMES.filter((name) => level !== 'lite' || !NOT_LITE.includes(name)).map(async (name) => [name, partsFrom((await gltf.loadAsync(`${BASE}${name}.glb`)).scene, manifest.models[name])] as const),
+    ),
+  ) as Models;
   // The animals and the furniture each on its own: one that cannot be had is drawn the stage's own way.
   const animals: EnvAssets['animals'] = {};
   const props: EnvAssets['props'] = {};
@@ -210,13 +217,15 @@ async function load(level: QualityLevel): Promise<EnvAssets> {
           console.warn(`The ${kind} model could not be loaded; the stage draws its own:`, err);
         }
       }),
-    ...Object.entries(manifest.props ?? {}).map(async ([name, spec]) => {
-      try {
-        props[name as PropName] = (await gltf.loadAsync(`${BASE}${spec.file}`)).scene;
-      } catch (err) {
-        console.warn(`The ${name} model could not be loaded; the stage draws its own gates:`, err);
-      }
-    }),
+    ...Object.entries(manifest.props ?? {})
+      .filter(([name]) => level !== 'lite' || !NOT_LITE.includes(name))
+      .map(async ([name, spec]) => {
+        try {
+          props[name as PropName] = (await gltf.loadAsync(`${BASE}${spec.file}`)).scene;
+        } catch (err) {
+          console.warn(`The ${name} model could not be loaded; the stage draws its own gates:`, err);
+        }
+      }),
   ]);
   return { level, surfaces, models, animals, props, skies: manifest.skies };
 }
