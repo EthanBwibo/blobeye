@@ -17,7 +17,7 @@ Open up the car, turn the flat-four engine, rev it and hear why it rumbles, then
 
 Ten sheets, on a laptop or a phone.
 
-- **The car.** A detailed 3D model of a tuned Hawkeye STI (the 2005 facelift) on the blueprint, in clearcoat blue with gold wheels, lit by a studio. An X-ray sheet turns the body to its outlines to show the drivetrain, and the dive into the engine goes through the same X-ray.
+- **The car.** A detailed 3D model of a tuned Hawkeye STI (the 2005 facelift) on the blueprint, in clearcoat blue with gold wheels, lit by a studio. An X-ray sheet turns the body to its outlines to show the drivetrain inside, from CC BY models: the flat-four and its turbo, the gearbox, three differentials and the shafts, turning with the revs, with the torque's 41/59 split glowing along them. The dive into the engine goes through the same X-ray.
 - **Scroll turns the drawing.** The engine chapter has five sheets and five camera angles: three-quarter, plan, front, underside, and one to play with.
 - **The firing order plays live.** Cylinders flash and glow 1-3-2-4 and exhaust pulses travel down the pipes to the collector. The turbo, intercooler, intake manifold and timing belt cover are drawn and named around the engine.
 - **Hold to rev.** The engine is recordings of a real STI, played at the revs of the same model that drives the drawing.
@@ -98,6 +98,11 @@ Code is MIT licensed. See [LICENSE](LICENSE). Subaru, Impreza, WRX and STI are t
 - Studio lighting: [Studio Small 08](https://polyhaven.com/a/studio_small_08) by Sergej Majboroda, from Poly Haven, CC0 (`public/hdri/`).
 - Type: Barlow, Barlow Condensed and IBM Plex Mono, under the SIL Open Font License 1.1, served from the site through the `@fontsource` packages.
 - The car, on the sheets and in the game: This work is based on "Subaru Impreza WRX STi 2004 Custom" (https://sketchfab.com/3d-models/subaru-impreza-wrx-sti-2004-custom-08296bc950364621b6174a3078bb19e0) by Mac CGI (https://sketchfab.com/MACCGI) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Moved, scaled, joined and recoloured by `scripts/car-model.mjs`; the licence and the changes are in `public/car/LICENSE.txt`.
+- The X-ray sheet's drivetrain (`public/xray/drivetrain.glb`, made by `scripts/xray-assets.mjs`; `public/xray/CREDITS.md` has what was changed in each):
+  - This work is based on "Subaru EJ257 Flat-Four Boxer Engine" (https://sketchfab.com/3d-models/subaru-ej257-flat-four-boxer-engine-55e22b0e48f440c8a00ea1385e2c09ab) by ilvskf (https://sketchfab.com/ilvskf) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+  - This work is based on "Basic Turbo Charger" (https://sketchfab.com/3d-models/basic-turbo-charger-414dd8615bb24b798807fd187cedfe73) by Angus Whitburn (https://sketchfab.com/AngusWhitburn) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+  - This work is based on "Driveshaft" (https://sketchfab.com/3d-models/driveshaft-09b38796c78e49d6bbaf6b7fa63b856f) by PolyPhantom (https://sketchfab.com/PolyPhantom) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+  - This work is based on "Jaguar differential by 3D scan to CAD" (https://sketchfab.com/3d-models/jaguar-differential-by-3d-scan-to-cad-0d212a2b3d2345fbb24bc94470b478b5) by peel-3d.com (https://sketchfab.com/peel-3d.com) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 - The Safari stage's thorn trees: This work is based on "Umbrella Thorn Savannah Acacia" (https://sketchfab.com/3d-models/umbrella-thorn-savannah-acacia-6c0c434962af4be78d9d296812fc341d) by KABURA KURIA (https://sketchfab.com/KABURAKURIA) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Simplified, resized and tinted by `scripts/env-assets.mjs`.
 - The stage's ground, rocks, shrubs, grass, branches and skies: CC0 from [Poly Haven](https://polyhaven.com), by Rob Tuytel, Amal Kumar, Charlotte Baglioni, Greg Zaal, Jarod Guest, Jenelle van Heerden, Dario Barresi, James Ray Cock and Rico Cilliers. `public/env/CREDITS.md` lists each file, its source and what was changed.
 - The engine is drawn in code.

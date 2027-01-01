@@ -7,15 +7,16 @@ import {
   ROD_LENGTH,
   arrivalAngle,
   degreesSince,
+  drawingRevsPerSecond,
   pistonPose,
   type EngineState,
   type HeaderMode,
 } from '../engine/model';
-import { CAR_CENTRE, ENGINE_BAY } from '../car/model';
+import { CAR_CENTRE, ENGINE_BAY, WHEELS } from '../car/model';
 import { DRIVE_OFF_SHEET, ENGINE_FIRST_SHEET, NARROW_WIDTH, SPECS_SHEET, cameraAt, cameraDistanceScale, diveDepth, narrowCentre, smoothstep, wideShift } from './camera';
 import { createSiteCar } from './siteCar';
 import { lightStudio } from './studio';
-import { XRAY_LAYER, createDrivetrain } from './drivetrainScene';
+import { DRIVE, XRAY_LAYER, createDrivetrain } from './drivetrainScene';
 import { createGlow } from './glow';
 import { boxUv, finish } from './surfaces';
 import { CAR_SCALE, PART_NAMES, PART_TAGS, createEngineParts, tagShown, type EnginePart } from './engineParts';
@@ -56,6 +57,8 @@ export interface SceneLabels {
   loading: HTMLElement;
   /** A name for each part of the drivetrain, in the order of `DRIVETRAIN`. Empty where there is no X-ray sheet. */
   parts: HTMLElement[];
+  /** The front's and the rear's share of the drive, on the X-ray's torque flow, in the order of `SPLIT_TAGS`. */
+  splits: HTMLElement[];
   /** A name for each of the engine's breathing and timing parts, keyed as in `PART_TAGS`. */
   engineParts: Record<EnginePart, HTMLElement>;
 }
@@ -115,7 +118,7 @@ export function createEngineScene(
   world.add(car.group);
 
   // The drivetrain for the X-ray sheet, in the car's units and place.
-  const drivetrain = createDrivetrain();
+  const drivetrain = createDrivetrain(reducedMotion);
   drivetrain.group.scale.copy(car.group.scale);
   drivetrain.group.position.copy(car.group.position);
   world.add(drivetrain.group);
@@ -336,6 +339,8 @@ export function createEngineScene(
   let pace = 0;
   let travelled = 0;
   let lent = false;
+  /** How far the X-ray's wheels have turned, driven by the revs, as a distance rolled in the car's units. */
+  let xrayRolled = 0;
   /** The car is out of the picture once it has gone this far. */
   const OUT_OF_SIGHT = 45;
   /**
@@ -398,7 +403,15 @@ export function createEngineScene(
     const showLabels = depth > 0.9;
     // The X-ray sheet: the paint goes, the body is left as its edges, and the drivetrain comes up inside it.
     car.setXray(Math.max(xray, range(depth, 0.15, 0.55)));
+    // The parts are fetched once the car has come, or as soon as the X-ray starts, if that is sooner.
+    if (xray > 0 || car.state !== 'loading') drivetrain.load();
     drivetrain.setOpacity(xray);
+    if (xray > 0) {
+      // The shafts, the wheels and the torque's flow go with the revs, in the drawing's slow motion.
+      const revs = drawingRevsPerSecond(state.rpm, reducedMotion);
+      drivetrain.step(dt, revs);
+      if (!reducedMotion) xrayRolled += dt * revs * DRIVE.wheel * Math.PI * 2 * WHEELS.radius;
+    }
 
     // The car swings slowly on the opening sheet, and comes round to face the camera as you scroll on.
     // It stops turning, and squares up, for the X-ray.
@@ -425,7 +438,7 @@ export function createEngineScene(
     const heading = sheet < ENGINE_FIRST_SHEET ? unwound * (1 - range(sheet, 0, 0.4)) * (1 - xray) : poised + (AWAY_ANGLE - poised) * range(leaving, 0, TURN_TIME);
     rig.rotation.y = heldTurn ?? heading;
     rig.position.set(carCentre.x + Math.sin(rig.rotation.y) * travelled, carCentre.y, carCentre.z + Math.cos(rig.rotation.y) * travelled);
-    car.setRolled(travelled / CAR_SCALE);
+    car.setRolled(travelled / CAR_SCALE + xrayRolled);
 
     // A slow sway on the engine's opening sheet only
     const intoEngine = sheet - ENGINE_FIRST_SHEET;
@@ -486,6 +499,10 @@ export function createEngineScene(
     if (glow && engine.visible && (pulses.some((p) => p.visible) || flashes.some((f) => f.material.opacity > 0))) glow.render(camera);
     labels.parts.forEach((label, i) => {
       scratch.copy(drivetrain.labelPoints[i]!).applyMatrix4(drivetrain.group.matrixWorld);
+      pin(label, xray > 0.75);
+    });
+    labels.splits.forEach((label, i) => {
+      scratch.copy(drivetrain.splitPoints[i]!).applyMatrix4(drivetrain.group.matrixWorld);
       pin(label, xray > 0.75);
     });
   }
